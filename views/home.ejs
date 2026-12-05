@@ -1,68 +1,99 @@
 <%- include('partials/header') %>
 <% const picks = featured.slice(0, 3); %>
-<section class="b-hero">
-  <div class="b-hero-copy">
-    <p class="eyebrow">Free mentorship for high school &amp; college students</p>
-    <h1 class="display">Learn your future from <em>the people</em> living it.</h1>
-    <p class="b-lede">Get matched with professionals in tech, medicine, law, design and more. Meet by video or chat, and get real answers about real careers.</p>
-    <div class="b-ctas">
-      <a class="btn btn-primary btn-lg" href="/register?role=mentee" data-open-modal="signup-modal">Get started</a>
-      <a class="btn btn-outline btn-lg" href="/register?role=mentor">I'm a professional</a>
-    </div>
+<div class="h3d" data-home3d data-model="/models/desk.glb">
+  <div class="h3d-stage">
+    <img class="h3d-poster" src="/img/3d/hero.webp" alt="" width="1920" height="1080" fetchpriority="high">
+    <canvas class="h3d-canvas" aria-hidden="true"></canvas>
+    <div class="h3d-shade" aria-hidden="true"></div>
   </div>
 
-  <% if (picks.length) { %>
-  <div class="b-widget b-match" data-matcher aria-label="Try the matcher">
-    <p class="b-w-label">Try it: what are you into?</p>
-    <div class="b-chips" role="group" aria-label="Pick an interest">
-      <% picks.forEach((m, i) => { const t = (tagList(m.interests)[0] || m.industry); %>
-        <button type="button" class="<%= i === 0 ? 'on' : '' %>" aria-pressed="<%= i === 0 %>" data-name="<%= m.name %>" data-title="<%= m.job_title %>" data-initials="<%= initials(m.name) %>" data-color="<%= m.avatar_color %>" data-score="<%= 96 - i * 3 %>"><%= t %></button>
-      <% }) %>
+  <section class="m-hero" aria-labelledby="hero-title">
+    <div class="m-hero-copy">
+      <p class="m-eyebrow">Free mentorship for high school &amp; college students</p>
+      <h1 class="m-title" id="hero-title">Learn your future <em>from the people living it.</em></h1>
+      <p class="m-lede">Get matched with professionals in tech, medicine, law, design and more. Meet by video or chat, and get real answers about real careers.</p>
+      <div class="m-ctas">
+        <a class="m-btn" href="/register?role=mentee" data-open-modal="signup-modal">Get started <span class="m-arrow" aria-hidden="true">→</span></a>
+        <a class="m-btn m-btn-ghost" href="/register?role=mentor">I'm a professional</a>
+      </div>
     </div>
-    <div class="b-result">
-      <span class="avatar" data-m-face style="background:<%= picks[0].avatar_color %>"><%= initials(picks[0].name) %></span>
-      <span><strong data-m-name><%= picks[0].name %></strong><small data-m-title><%= picks[0].job_title %></small></span>
-      <span class="b-score"><b data-m-score>96</b>%</span>
-    </div>
-  </div>
-  <% } %>
+    <a class="m-scroll" href="#how"><span>Scroll</span><span class="m-scroll-arrow" aria-hidden="true">↓</span></a>
+  </section>
 
-  <div class="b-widget b-chat" aria-hidden="true">
-    <span class="b-bubble them">What made you pick engineering?</span>
-    <span class="b-bubble me">Robotics club, honestly</span>
-  </div>
+  <section class="m-story" id="how" aria-labelledby="how-title">
+    <h2 class="sr-only" id="how-title">How MentorshipMatch works</h2>
 
-  <div class="b-widget b-slots" data-slots aria-label="Pick a time demo">
-    <p class="b-w-label">Book a 30-min chat</p>
-    <div><button type="button">Tue 4:00</button><button type="button" class="on">Wed 5:30</button><button type="button">Thu 6:00</button></div>
-  </div>
+    <article class="m-step" data-side="left">
+      <div class="m-card">
+        <img class="m-still" src="/img/3d/step-1.webp" alt="A cork board with interest cards pinned to it" width="1280" height="800" loading="lazy">
+        <p class="m-num"><span>01</span>Pick what sparks you</p>
+        <h3 class="m-h">Pin the fields you're <em>curious</em> about.</h3>
+        <p>Choose a few interests and we build your feed around them.<% if (picks.length) { %> Try one:<% } %></p>
+        <% if (picks.length) { %>
+        <div class="b-chips" data-matcher role="group" aria-label="Pick an interest">
+          <% picks.forEach((m, i) => { const t = (tagList(m.interests)[0] || m.industry); %>
+            <button type="button" class="<%= i === 0 ? 'on' : '' %>" aria-pressed="<%= i === 0 %>" data-name="<%= m.name %>" data-title="<%= m.job_title %>" data-initials="<%= initials(m.name) %>" data-color="<%= m.avatar_color %>" data-score="<%= 96 - i * 3 %>"><%= t %></button>
+          <% }) %>
+        </div>
+        <% } %>
+      </div>
+    </article>
+
+    <article class="m-step" data-side="right">
+      <div class="m-card">
+        <img class="m-still" src="/img/3d/step-2.webp" alt="A paper airplane flying toward an open laptop showing a mentor match" width="1280" height="800" loading="lazy">
+        <p class="m-num"><span>02</span>Get matched</p>
+        <h3 class="m-h">Your request lands with the <em>right</em> mentor.</h3>
+        <p>We rank mentors by shared interests, field, ratings and open times, and we show you why each one fits.</p>
+        <% if (picks.length) { %>
+        <div class="b-result" data-match-result aria-live="polite">
+          <span class="avatar" data-m-face style="background:<%= picks[0].avatar_color %>"><%= initials(picks[0].name) %></span>
+          <span><strong data-m-name><%= picks[0].name %></strong><small data-m-title><%= picks[0].job_title %></small></span>
+          <span class="b-score"><b data-m-score>96</b>% match</span>
+        </div>
+        <% } %>
+        <div class="m-chat" aria-hidden="true">
+          <span class="b-bubble them">What made you pick engineering?</span>
+          <span class="b-bubble me">Robotics club, honestly</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="m-step" data-side="left">
+      <div class="m-card">
+        <img class="m-still" src="/img/3d/step-3.webp" alt="A video call with a mentor on a laptop screen" width="1280" height="800" loading="lazy">
+        <p class="m-num"><span>03</span>Meet and grow</p>
+        <h3 class="m-h">Talk face to face, <em>right in your browser.</em></h3>
+        <p>Book a 30-minute video or chat session, get resume feedback, and earn badges as you go.</p>
+        <div class="b-slots" data-slots role="group" aria-label="Pick a time (demo)">
+          <p class="b-w-label">Book a 30-min chat</p>
+          <div><button type="button">Tue 4:00</button><button type="button" class="on">Wed 5:30</button><button type="button">Thu 6:00</button></div>
+        </div>
+      </div>
+    </article>
+  </section>
+</div>
+
+<section class="m-stats" aria-label="MentorshipMatch by the numbers">
+  <div><b><%= stats.mentors %></b><span>mentors</span></div>
+  <div><b><%= stats.students %></b><span>students</span></div>
+  <div><b><%= stats.sessions %></b><span>sessions booked</span></div>
+  <div><b><%= stats.rating %><small>★</small></b><span>average rating</span></div>
 </section>
 
-<section class="b-catbar-wrap" aria-label="Fields you can explore">
-  <div class="b-em-sit"><%- include('partials/em', { size: 92, cls: 'em-float' }) %></div>
-  <nav class="b-catbar">
-    <% INDUSTRIES.forEach(i => { const m = industryMeta(i); const ph = photoFor(m.slug); %>
-      <a href="/mentors?industry=<%= encodeURIComponent(i) %>">
-        <span class="b-cat-ico" style="background:<%= m.from %>"><% if (ph) { %><img src="<%= ph %>" alt=""><% } else { %><%- icon(m.icon, 17) %><% } %></span>
-        <%= i.split(' & ')[0] %>
+<section class="m-fields" aria-labelledby="fields-title">
+  <div class="m-sec-head">
+    <p class="m-eyebrow m-eyebrow-dark">Explore by field</p>
+    <h2 class="m-h2" id="fields-title">Ten fields. <em>Real people</em> in every one.</h2>
+  </div>
+  <nav class="m-tiles" aria-label="Fields you can explore">
+    <% INDUSTRIES.forEach(i => { const m = industryMeta(i); %>
+      <a class="m-tile" href="/mentors?industry=<%= encodeURIComponent(i) %>" style="--tile:<%= m.from %>;--ink:<%= m.ink %>">
+        <img src="/img/3d/icon-<%= m.slug %>.webp" alt="" width="640" height="640" loading="lazy">
+        <span><%= i %></span>
       </a>
     <% }) %>
   </nav>
-</section>
-
-<section class="b-band">
-  <div class="b-band-photo"><img src="<%= photoFor('mentor2') || photoFor('technology') %>" alt="A student and a professional talking at a table with laptops"></div>
-  <div class="b-band-copy">
-    <h2 class="display">One conversation can <em>change</em> your path.</h2>
-    <ol class="b-steps">
-      <li><b>1</b><span><strong>Pick what sparks you.</strong> Choose three fields and we build your feed.</span></li>
-      <li><b>2</b><span><strong>Get matched.</strong> We rank mentors by interests, field, ratings and open times, and show you why.</span></li>
-      <li><b>3</b><span><strong>Meet and grow.</strong> Book video or chat sessions, get resume feedback, and earn badges.</span></li>
-    </ol>
-    <div class="b-stats">
-      <span><b><%= stats.mentors %></b> mentors</span><span><b><%= stats.students %></b> students</span><span><b><%= stats.sessions %></b> sessions</span><span><b><%= stats.rating %>★</b> avg rating</span>
-    </div>
-  </div>
 </section>
 
 <section class="b-em-band">
@@ -70,7 +101,7 @@
   <div>
     <p class="eyebrow">Meet Em</p>
     <h2 class="display">Your <em>AI</em> guide, right on every page.</h2>
-    <p>Em finds mentors who fit your goals, drafts polite request emails and thank-you notes, and helps you prepare questions before a session. Look for the M with the eyes in the corner.</p>
+    <p>Em finds mentors who fit your goals, drafts polite request emails and thank-you notes, and helps you prepare questions before a session. You can spot Em on the desk above, or in the corner of every page.</p>
     <button type="button" class="btn btn-lg" data-em-open="How does MentorshipMatch work?">Say hi to Em</button>
   </div>
 </section>
@@ -85,11 +116,12 @@
 <% } %>
 
 <section class="b-safety">
-  <div class="b-safety-photo"><img src="<%= photoFor('education') || photoFor('mentor') %>" alt="Students smiling while working together in a classroom"></div>
+  <div class="b-safety-photo is-3d"><img src="/img/3d/safety.webp" alt="" width="1000" height="1000" loading="lazy"></div>
   <div>
     <h2 class="display">Built for <em>student safety</em>.</h2>
     <p>Every message stays on the platform. Automatic moderation flags contact-info sharing and harmful language, anyone can report a concern in one click, and our team reviews every flag.</p>
     <a class="btn btn-dark" href="/guidelines">Read our guidelines</a>
   </div>
 </section>
+<script src="/js/home3d.js" defer></script>
 <%- include('partials/footer') %>

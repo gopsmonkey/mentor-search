@@ -33,12 +33,11 @@
     <li>Em's AI answers use the Claude API by Anthropic when an API key is configured; otherwise a built-in rule-based guide answers.</li>
     <li>Icons are standard Unicode emoji and original SVGs; all people, companies, and schools in the demo data are fictional.</li>
   </ul>
-  <h3>Photographs</h3>
-  <p class="small muted">All photos are openly licensed and were found through Openverse. They were resized; no other changes were made.</p>
+  <h3>3D artwork and animation</h3>
   <ul class="small">
-    <% Object.values(PHOTO_CREDITS).forEach(c => { %>
-      <li>“<%= c.title %>” by <%= c.creator || 'unknown' %>, <%= c.license %>. <a href="<%= c.source %>" rel="noopener">Source</a></li>
-    <% }) %>
+    <li>The desk scene, the 3D Em figurine, the field icons and the safety shield are original models, built from code with <a href="https://www.blender.org/" rel="noopener">Blender</a> (GPL; artwork made with Blender belongs to its creator). The build scripts are in <code>tools/blender/</code>.</li>
+    <li>The home page renders the scene live with <a href="https://threejs.org/" rel="noopener">three.js</a> (MIT), animates it on scroll with <a href="https://gsap.com/" rel="noopener">GSAP and ScrollTrigger</a> (GreenSock standard license, free to use), and smooths scrolling with <a href="https://lenis.darkroom.engineering/" rel="noopener">Lenis</a> (MIT).</li>
+    <li>AI use: the Blender build scripts and the home page's 3D and scroll code were drafted with help from Claude (Anthropic), then reviewed, tested and edited by the team.</li>
   </ul>
 </section>
 <%- include('partials/footer') %>

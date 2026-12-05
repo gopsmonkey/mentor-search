@@ -43,7 +43,8 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(require('compression')());
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: PRODUCTION ? '7d' : 0 }));
 app.use(express.urlencoded({ extended: false, limit: '200kb' }));
 app.use(express.json({ limit: '50kb' }));
 app.use(session({
@@ -95,11 +96,10 @@ app.locals.stars = (n) => '★'.repeat(Math.round(n || 0)) + '☆'.repeat(5 - Ma
 app.locals.industryMeta = require('./lib/services').industryMeta;
 app.locals.INDUSTRY_LIST = require('./lib/services').INDUSTRIES;
 app.locals.tagList = (s) => String(s || '').split(',').map(t => t.trim()).filter(Boolean);
-// Licensed stock photos (credits: lib/photo-credits.json, shown on /guidelines#sources).
-const STOCK = new Set(require('fs').readdirSync(path.join(__dirname, 'public/img/stock')).filter(f => f.endsWith('.webp')).map(f => f.slice(0, -5)));
+// Field artwork: original 3D renders made in Blender (tools/blender/build_scene.py).
+const ART = new Set(require('fs').readdirSync(path.join(__dirname, 'public/img/3d')).filter(f => f.startsWith('icon-')).map(f => f.slice(5, -5)));
 app.locals.icon = require('./lib/icons').icon;
-app.locals.photoFor = (slug) => (STOCK.has(slug) ? `/img/stock/${slug}.webp` : null);
-app.locals.PHOTO_CREDITS = (() => { try { return require('./lib/photo-credits.json'); } catch (e) { return {}; } })();
+app.locals.photoFor = (slug) => (ART.has(slug) ? `/img/3d/icon-${slug}.webp` : null);
 
 app.use(require('./routes/assistant'));
 app.use(require('./routes/auth'));

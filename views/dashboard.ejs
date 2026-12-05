@@ -50,7 +50,7 @@
   <div class="sec-head"><div><h2 class="display-sm">Explore by <em>field</em></h2></div><a class="view-all" href="/mentors">All mentors →</a></div>
   <div class="field-strip">
     <% INDUSTRY_LIST.forEach(i => { const m = industryMeta(i); const ph = photoFor(m.slug); %>
-      <a class="field-tile <%= ph ? 'has-photo' : '' %>" href="/mentors?industry=<%= encodeURIComponent(i) %>" style="background:<%= m.from %>;color:<%= m.ink %>">
+      <a class="field-tile <%= ph ? 'has-photo' : '' %>" href="/mentors?industry=<%= encodeURIComponent(i) %>" style="background:<%= m.from %>;color:<%= m.ink %>;--ink:<%= m.ink %>">
         <% if (ph) { %><img src="<%= ph %>" alt="" loading="lazy"><% } else { %><span class="field-emoji"><%- icon(m.icon, 44) %></span><% } %>
         <span class="field-name"><%= i %></span>
       </a>
