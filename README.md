@@ -81,6 +81,15 @@ On the login page you can click any demo email to fill in the form.
   - Text colors were checked for WCAG AA contrast. For example, dark ink on orange buttons is 5.15:1.
 - **Layout references**: UI patterns were studied from public Mobbin captures of Skillshare and SchoolAI. All markup, copy, artwork, and branding in this project are original.
 
+### 3D scene and scroll story
+The home page opens on a 3D desk scene that reacts to scrolling. As you scroll, cards pop onto the pinboard, a paper airplane carries your request to the laptop, the lid opens on your match, and the camera moves in to a video call. Move the pointer and Em's eyes follow it. Click the lamp to turn it on or off. Click Em to open the chat.
+
+- **Models**: every model is original and built from code in Blender (`tools/blender/build_scene.py` and `icons.py`). No downloaded models are used.
+- **Rebuild**: run `blender -b --factory-startup -P tools/blender/build_scene.py -- .` (Blender 4.2+, about 2 minutes on an M3). This writes `public/models/desk.glb` (no textures, under 1 MB) and the Cycles renders in `public/img/3d/`: the hero poster, three story stills, ten field icons, a fallback icon and the safety shield. Add `--fast` for quick previews, and `--only=glb,hero,steps,icons,safety` to build only some outputs.
+- **Live scene**: `src/home3d/main.js` uses three.js to load the GLB. It draws the wood grain, the window sky, the card labels and the laptop screen with canvas textures, and links the scene to the page's matcher widget. GSAP ScrollTrigger and Lenis drive the scroll story. Run `npm run build:3d` after editing it. The bundled file `public/js/home3d.js` is committed, so the Render deploy needs no extra build step.
+- **Fallbacks**: if WebGL is not available, the visitor prefers reduced motion, or JavaScript is off, the page shows the Blender renders as still images, and every step's text and widgets still work.
+- **Rest of the site**: the field artwork on cards, banners and the dashboard now uses the same 3D renders. They replace the stock photos of real people, so the app no longer needs photo releases or photo credits.
+
 ## Security
 - All SQL uses parameterized queries.
 - All output is HTML-escaped by EJS.
@@ -120,3 +129,6 @@ The app uses semantic HTML landmarks and has a skip link. Every form field has a
 - Jitsi Meet for video rooms: Apache 2.0.
 - Figtree and Nunito typefaces (Google Fonts): SIL Open Font License.
 - Icons are Unicode emoji. All people, companies, and schools in the demo data are fictional.
+- 3D models and renders: original, made with Blender (GPL; artwork made with Blender belongs to its creator).
+- three.js (MIT), GSAP + ScrollTrigger (GreenSock standard no-charge license), Lenis (MIT), compression (MIT); bundled with esbuild (MIT).
+- AI use: the Blender build scripts and the home page's 3D and scroll code were drafted with help from Claude (Anthropic), then reviewed, tested and edited by the team.

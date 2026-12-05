@@ -12,7 +12,7 @@
   <script src="/js/app.js" defer></script>
   <script src="/js/em.js" defer></script>
 </head>
-<body class="<%= typeof bare !== 'undefined' && bare ? 'bare' : '' %>">
+<body class="<%= typeof bare !== 'undefined' && bare ? 'bare' : '' %><%= path === '/' && !currentUser ? ' home-3d' : '' %>">
 <a class="skip-link" href="#main">Skip to main content</a>
 <% const isBare = typeof bare !== 'undefined' && bare; const appShell = currentUser && !isBare; %>
 <% if (appShell) { const role = currentUser.role;
@@ -54,6 +54,7 @@
       <%- include('icon', { name: 'search', size: 18 }) %>
       <label class="sr-only" for="nav-q">Search</label>
       <input id="nav-q" name="q" type="search" placeholder="Search mentors, questions, and forums" value="<%= typeof f !== 'undefined' && f.q ? f.q : '' %>">
+      <button type="submit" class="sr-only">Search</button>
     </form>
     <nav class="main-nav ss-right" aria-label="Account">
       <a class="nav-link" href="<%= cta[2] %>"><%= role === 'mentee' ? 'My Mentors' : role === 'mentor' ? 'My Mentees' : 'Reports' %></a>
@@ -92,11 +93,11 @@
   <div class="app-main">
 <% } else if (!isBare) { %>
 <% if (!currentUser || currentUser.role !== 'admin') { %>
-<div class="announce" data-dismiss-key="announce-invite">
+<aside class="announce" data-dismiss-key="announce-invite" aria-label="Announcement">
   <p><% if (currentUser && currentUser.role === 'mentor') { %>Know a colleague who'd make a great mentor? Invite them and help another student find their path.<% } else { %>Know a professional who loves their work? Invite them to mentor — it's free and takes 2 minutes.<% } %>
     <a href="<%= currentUser ? '/guidelines#invite' : '/register?role=mentor' %>">Invite now ›</a></p>
   <button type="button" class="announce-close" data-dismiss aria-label="Dismiss announcement">✕</button>
-</div>
+</aside>
 <% } %>
 <header class="site-header">
   <div class="nav-row">
@@ -130,8 +131,9 @@
       <span aria-hidden="true">⌕</span>
       <label class="sr-only" for="nav-q">Search</label>
       <input id="nav-q" name="q" type="search" placeholder="Search mentors, questions, and forums" value="<%= typeof f !== 'undefined' && f.q ? f.q : '' %>">
+      <button type="submit" class="sr-only">Search</button>
     </form>
-    <button class="nav-toggle" aria-expanded="false" aria-controls="main-nav" data-nav-toggle><span class="sr-only">Menu</span><%- icon('menu', 22) %></button>
+    <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="main-nav" data-nav-toggle><span class="sr-only">Menu</span><%- icon('menu', 22) %></button>
     <nav id="main-nav" class="main-nav" aria-label="Main">
       <% if (currentUser) { %>
         <% if (currentUser.role === 'admin') { %>

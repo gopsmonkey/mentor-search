@@ -180,16 +180,22 @@
 (() => {
   const m = document.querySelector('[data-matcher]');
   if (m) {
-    const face = m.querySelector('[data-m-face]'), name = m.querySelector('[data-m-name]');
-    const title = m.querySelector('[data-m-title]'), score = m.querySelector('[data-m-score]');
-    m.querySelectorAll('.b-chips button').forEach(b => b.addEventListener('click', () => {
-      m.querySelectorAll('.b-chips button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
-      face.textContent = b.dataset.initials; face.style.background = b.dataset.color;
-      name.textContent = b.dataset.name; title.textContent = b.dataset.title;
-      m.classList.remove('pop'); void m.offsetWidth; m.classList.add('pop');
+    const res = document.querySelector('[data-match-result]') || m;
+    const face = res.querySelector('[data-m-face]'), name = res.querySelector('[data-m-name]');
+    const title = res.querySelector('[data-m-title]'), score = res.querySelector('[data-m-score]');
+    const chips = [...m.querySelectorAll('button[data-name]')];
+    chips.forEach((b, i) => b.addEventListener('click', () => {
+      chips.forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+      if (face) { face.textContent = b.dataset.initials; face.style.background = b.dataset.color; }
+      if (name) name.textContent = b.dataset.name;
+      if (title) title.textContent = b.dataset.title;
+      res.classList.remove('pop'); void res.offsetWidth; res.classList.add('pop');
       let n = 60; const target = Number(b.dataset.score);
-      const tick = () => { n = Math.min(target, n + 4); score.textContent = n; if (n < target) requestAnimationFrame(tick); };
+      const tick = () => { n = Math.min(target, n + 4); if (score) score.textContent = n; if (n < target) requestAnimationFrame(tick); };
       tick();
+      // The 3D desk on the home page listens for this to update the laptop screen.
+      document.dispatchEvent(new CustomEvent('mm:match', { detail: { index: i, name: b.dataset.name, title: b.dataset.title,
+        initials: b.dataset.initials, color: b.dataset.color, score: target, tag: b.textContent.trim() } }));
     }));
   }
   const s = document.querySelector('[data-slots]');

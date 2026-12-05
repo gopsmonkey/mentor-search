@@ -314,3 +314,12 @@ document.addEventListener('DOMContentLoaded', () => {
     update();
   }
 });
+
+// Home page: the header floats over the 3D hero and turns solid once you scroll.
+(() => {
+  const header = document.querySelector('body.home-3d .site-header');
+  if (!header) return;
+  const update = () => header.classList.toggle('is-solid', window.scrollY > 40);
+  update();
+  window.addEventListener('scroll', update, { passive: true });
+})();
