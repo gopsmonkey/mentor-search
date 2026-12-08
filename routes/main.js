@@ -16,10 +16,36 @@ router.get('/', (req, res) => {
   const testimonial = one(`SELECT r.comment, r.rating, a.name AS author, b.name AS mentor FROM reviews r
                            JOIN users a ON a.id = r.reviewer_id JOIN users b ON b.id = r.reviewee_id
                            WHERE r.hidden = 0 AND a.role = 'mentee' AND r.rating = 5 ORDER BY r.id LIMIT 1`);
-  res.render('home', { title: 'Find your mentor', stats, featured, testimonial, INDUSTRIES: svc.INDUSTRIES });
+  const testimonials = all(`SELECT r.comment, r.rating, a.name AS author, b.name AS mentor, p.job_title AS mentor_title
+                             FROM reviews r JOIN users a ON a.id = r.reviewer_id JOIN users b ON b.id = r.reviewee_id
+                             LEFT JOIN profiles p ON p.user_id = b.id
+                             WHERE r.hidden = 0 AND a.role = 'mentee' AND r.rating >= 4 AND LENGTH(r.comment) > 40
+                             ORDER BY r.rating DESC, r.id LIMIT 5`);
+  // For the field explorer: how many mentors each field has, and two of them to show.
+  const mentorsByField = {};
+  all(`SELECT u.id, u.name, p.job_title, p.industry, p.avatar_color FROM users u JOIN profiles p ON p.user_id = u.id
+       WHERE u.role = 'mentor' AND u.status = 'active' ORDER BY u.id`).forEach((m) => {
+    (mentorsByField[m.industry] = mentorsByField[m.industry] || []).push(m);
+  });
+  res.render('home', { title: 'Find your mentor', stats, featured, testimonial, testimonials, mentorsByField, INDUSTRIES: svc.INDUSTRIES });
 });
 
 router.get('/guidelines', (req, res) => res.render('guidelines', { title: 'Community Guidelines' }));
+
+// Dismiss a celebration. Works as a plain form post; the overlay script sends it with fetch.
+router.post('/celebrations/:id/seen', requireLogin, (req, res) => {
+  run(`UPDATE celebrations SET seen_at = datetime('now','localtime') WHERE id = ? AND user_id = ?`, req.params.id, req.user.id);
+  if (req.get('accept') === 'application/json') return res.json({ ok: true });
+  const next = String(req.body.next || '');
+  res.redirect(/^\/(?![\/\\])/.test(next) ? next : '/dashboard');
+});
+
+// The scroll story again, right after sign-in, with a skip button (most members have seen it).
+router.get('/intro', requireLogin, (req, res) => {
+  if (req.user.role === 'admin') return res.redirect('/admin');
+  const picks = svc.mentorCards(req.user.id, '', [], 'ORDER BY review_count DESC, avg_rating DESC LIMIT 3');
+  res.render('intro', { title: 'Welcome back', picks, bare: true, dock: true });
+});
 
 router.get('/dashboard', requireLogin, (req, res) => {
   const u = req.user;
@@ -139,14 +165,25 @@ router.post('/profile/edit', requireLogin, (req, res) => {
   const errors = [];
   if (name.length < 2) errors.push('Name is required.');
   if (p.industry && !svc.INDUSTRIES.includes(p.industry)) errors.push('Choose a field from the list.');
-  const flagged = svc.screenContent(`${name} ${p.headline} ${p.bio} ${p.career_goals}`);
+  const flagged = svc.screenContent(`${name} ${p.headline} ${p.bio} ${p.career_goals} ${clip(b.major, 80)}`);
   if (flagged.length) errors.push(`Please revise your profile — it appears to contain content that is not allowed (${flagged.join('; ')}). Contact details must stay on the platform to keep students safe.`);
-  if (errors.length) return res.status(400).render('profile-edit', { title: 'Edit profile', profile: { ...p, name }, errors, INDUSTRIES: svc.INDUSTRIES });
+  if (errors.length) {
+    const keep = { grade: b.grade, major: clip(b.major, 80), meet_pref: b.meet_pref, goal_tags: [].concat(b.goals || []).join(','), free_times: [].concat(b.times || []).join(',') };
+    return res.status(400).render('profile-edit', { title: 'Edit profile', profile: { ...p, ...keep, name }, errors, INDUSTRIES: svc.INDUSTRIES });
+  }
   run('UPDATE users SET name = ?, email_notifications = ? WHERE id = ?', name, b.email_notifications ? 1 : 0, req.user.id);
   run(`UPDATE profiles SET headline=?, bio=?, education_level=?, school=?, industry=?, job_title=?, company=?,
          years_experience=?, interests=?, career_goals=?, location=?, max_mentees=?, accepting=? WHERE user_id=?`,
     p.headline, p.bio, p.education_level, p.school, p.industry, p.job_title, p.company, p.years_experience,
     p.interests, p.career_goals, p.location, p.max_mentees, p.accepting, req.user.id);
+  if (req.user.role === 'mentee') {   // the onboarding answers (lib/onboarding.js)
+    const OB = require('../lib/onboarding');
+    const pick = (v, ok) => [...new Set([].concat(v || []).map(String).filter(ok))].join(',');
+    const grade = OB.GRADES.includes(b.grade) ? b.grade : '';
+    run(`UPDATE profiles SET grade = ?, education_level = ?, major = ?, goal_tags = ?, meet_pref = ?, free_times = ? WHERE user_id = ?`,
+      grade, grade ? (grade === 'College' ? 'College' : 'High School') : p.education_level, clip(b.major, 80),
+      pick(b.goals, (g) => OB.GOALS[g]), OB.MEET[b.meet_pref] ? b.meet_pref : 'either', pick(b.times, (t) => OB.TIMES[t]), req.user.id);
+  }
   req.session.flash = { type: 'success', text: 'Profile saved.' };
   res.redirect(`/users/${req.user.id}`);
 });

@@ -68,6 +68,8 @@
         <ol class="agenda"><% topics.slice(0, 8).forEach(t => { %><li><%= t.length <= 3 ? t.toUpperCase() : t.replace(/\b\w/g, c => c.toUpperCase()) %></li><% }) %></ol>
       <% } %>
       <% if (!isMentorProfile && person.career_goals) { %><h3>Career goals</h3><p class="pre"><%= person.career_goals %></p><% } %>
+      <% if (!isMentorProfile && person.major) { %><h3>Wants to study</h3><p><%= person.major %></p><% } %>
+      <% const helpWith = isMentorProfile ? [] : OB.goalLabels(person.goal_tags); if (helpWith.length) { %><h3>Looking for help with</h3><p><%= helpWith.join(' · ') %></p><% } %>
 
       <% if (endorsements.length) { %>
         <h3 id="skills">Skills<%= endorsements.some(e => e.count) ? ' and endorsements' : '' %></h3>
@@ -106,8 +108,11 @@
           <div><dt>Company</dt><dd><%= person.company || '—' %></dd></div>
           <div><dt>Capacity</dt><dd><%= menteeCount %> / <%= person.max_mentees || 3 %> mentees</dd></div>
         <% } else { %>
-          <div><dt>Education</dt><dd><%= person.education_level || '—' %></dd></div>
+          <div><dt><%= person.grade ? 'Grade' : 'Education' %></dt><dd><%= person.grade || person.education_level || '—' %></dd></div>
           <div><dt>School</dt><dd><%= person.school || '—' %></dd></div>
+          <% if (person.meet_pref) { const tl = OB.timeLabels(person.free_times); %>
+            <div><dt>Likes to meet</dt><dd><%= OB.MEET[person.meet_pref] || '—' %><%= tl.length ? ' · ' + tl.join(', ') : '' %></dd></div>
+          <% } %>
         <% } %>
         <div><dt>Member since</dt><dd><%= fmtDate(person.created_at) %></dd></div>
       </dl>

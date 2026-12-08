@@ -33,11 +33,22 @@
     <li>Em's AI answers use the Claude API by Anthropic when an API key is configured; otherwise a built-in rule-based guide answers.</li>
     <li>Icons are standard Unicode emoji and original SVGs; all people, companies, and schools in the demo data are fictional.</li>
   </ul>
-  <h3>3D artwork and animation</h3>
+  <h3>Photographs</h3>
+  <p class="small muted">All photos are openly licensed and were found through Openverse. They were resized and given rounded corners and a soft edge shade on the site; no other changes were made.</p>
   <ul class="small">
-    <li>The desk scene, the 3D Em figurine, the field icons and the safety shield are original models, built from code with <a href="https://www.blender.org/" rel="noopener">Blender</a> (GPL; artwork made with Blender belongs to its creator). The build scripts are in <code>tools/blender/</code>.</li>
+    <% Object.values(PHOTO_CREDITS).forEach(c => { %>
+      <li>“<%= c.title %>” by <%= c.creator || 'unknown' %>, <%= c.license %>. <a href="<%= c.source %>" rel="noopener">Source</a></li>
+    <% }) %>
+  </ul>
+  <h3>3D artwork, animation and motion</h3>
+  <ul class="small">
+    <li>The space scene, Em's rocket, the desk room and the laptop are original models, built from code with <a href="https://www.blender.org/" rel="noopener">Blender</a> (GPL; artwork made with Blender belongs to its creator). The build scripts are in <code>tools/blender/</code>.</li>
+    <li>The room's wall, curtain and rug textures are CC0 (public domain) materials from <a href="https://polyhaven.com/" rel="noopener">Poly Haven</a>: White Stucco by Amal Kumar, and Rough Linen and Hessian 230 by colormass and Rico Cilliers. Credited even though CC0 does not require it.</li>
+    <li>The laptop screen in the intro shows real screenshots of this site, taken from the demo data by <code>tools/capture-screen.js</code>.</li>
+    <li>The doodle wallpaper behind the pages is original artwork, drawn from code by <code>tools/build-doodles.js</code>.</li>
     <li>The home page renders the scene live with <a href="https://threejs.org/" rel="noopener">three.js</a> (MIT), animates it on scroll with <a href="https://gsap.com/" rel="noopener">GSAP and ScrollTrigger</a> (GreenSock standard license, free to use), and smooths scrolling with <a href="https://lenis.darkroom.engineering/" rel="noopener">Lenis</a> (MIT).</li>
-    <li>AI use: the Blender build scripts and the home page's 3D and scroll code were drafted with help from Claude (Anthropic), then reviewed, tested and edited by the team.</li>
+    <li>The card tilt, card resize, error shake and menu open/close motions follow recipes from <a href="https://transitions.dev/" rel="noopener">transitions.dev</a> (licensed for use in projects), rewritten to fit this site.</li>
+    <li>AI use: the Blender build scripts, the home page's 3D and scroll code, the onboarding cutscene, the celebration screens, the screen capture tool, the doodle wallpaper, the motion code and the light/dark theme were drafted with help from Claude (Anthropic), then reviewed, tested and edited by the team.</li>
   </ul>
 </section>
 <%- include('partials/footer') %>

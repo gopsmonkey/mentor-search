@@ -151,6 +151,7 @@ router.post('/sessions/:id/complete', requireLogin, (req, res) => {
   const s = loadSession(req);
   if (s && s.status === 'scheduled' && new Date(s.scheduled_at.replace(' ', 'T')) <= new Date()) {
     run(`UPDATE sessions SET status = 'completed' WHERE id = ?`, s.id);
+    svc.sessionCompleted(s.id);
     req.session.flash = { type: 'success', text: 'Session marked complete. Leave a review below!' };
   }
   res.redirect(`/sessions/${req.params.id}#review`);

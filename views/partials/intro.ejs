@@ -1,0 +1,118 @@
+<%#
+  The scroll story: Em rides a rocket from space into a student's room and into the laptop.
+  Used on the home page (visitors) and on /intro (members, right after they sign in).
+  Text only: a chapter index, one big serif headline per chapter, and a progress line.
+  Without WebGL or with reduced motion, the chapters stack as a plain page with Blender stills.
+%>
+<% const member = typeof introMode !== 'undefined' && introMode === 'member';
+   const first = member && currentUser ? currentUser.name.split(' ')[0] : '';
+   const CH = ['Welcome', 'Interests', 'Matching', 'Sessions', 'Meet Em']; %>
+<div class="h3d<%= member ? ' h3d-member' : '' %>" data-home3d data-model="/models/desk.glb" data-em-model="/models/em.glb">
+  <div class="h3d-stage is-space">
+    <img class="h3d-poster" src="/img/3d/space.webp" alt="" width="1920" height="1080" fetchpriority="high">
+    <canvas class="h3d-canvas" aria-hidden="true"></canvas>
+    <div class="h3d-shade" aria-hidden="true"></div>
+    <div class="h3d-wash" aria-hidden="true"></div>
+    <div class="h3d-flash" aria-hidden="true"></div>
+  </div>
+
+  <div class="ed" id="how" data-ed>
+    <nav class="ed-index" aria-label="Parts of the story">
+      <ol>
+        <% CH.forEach((label, i) => { %>
+          <li><a href="#ch-<%= i + 1 %>" data-go="<%= i %>"<%- i === 0 ? ' aria-current="step"' : '' %>><span><%= String(i + 1).padStart(2, '0') %></span><%= label %></a></li>
+        <% }) %>
+      </ol>
+    </nav>
+
+    <% if (member) { %>
+      <a class="ed-leave" href="/dashboard">Skip intro <span aria-hidden="true">→</span></a>
+    <% } %>
+
+    <div class="ed-chapters">
+      <section class="ed-ch is-active" id="ch-1" data-ch="0" aria-labelledby="hero-title">
+        <% if (member) { %>
+          <p class="ed-kicker">Welcome back<%= first ? ', ' + first : '' %></p>
+          <h1 class="ed-title" id="hero-title">Here's how it all <em>fits together.</em></h1>
+          <p class="ed-lede">A quick ride through MentorshipMatch: pick what you're curious about, get matched, and meet the people doing the work. You've seen it before? Skip ahead any time.</p>
+          <div class="ed-ctas">
+            <a class="ed-pill" href="/dashboard">Go to my dashboard <span aria-hidden="true">→</span></a>
+          </div>
+        <% } else { %>
+          <p class="ed-kicker">Free mentorship for high school &amp; college students</p>
+          <h1 class="ed-title" id="hero-title">Learn your future <em>from the people living it.</em></h1>
+          <p class="ed-lede">Get matched with professionals in tech, medicine, law, design and more. Meet by video or chat, and get real answers about real careers.</p>
+          <div class="ed-ctas">
+            <a class="ed-pill" href="/register?role=mentee" data-open-modal="signup-modal">Get started <span aria-hidden="true">→</span></a>
+            <a class="ed-pill ed-pill-ghost" href="/register?role=mentor">I'm a professional</a>
+          </div>
+        <% } %>
+      </section>
+
+      <section class="ed-ch" id="ch-2" data-ch="1" aria-labelledby="ch2-title">
+        <img class="ed-still" src="/img/3d/step-1.webp" alt="Em riding a rocket in through the window of a student's room, past a pinboard of interest cards" width="1280" height="800" loading="lazy">
+        <p class="ed-kicker"><span>02</span> Pick what sparks you</p>
+        <h2 class="ed-title" id="ch2-title">Tell us what you're <em>curious about.</em></h2>
+        <p class="ed-lede">Choose a few interests and we build your feed around them.<% if (picks.length) { %> Try one, and watch the pinboard:<% } %></p>
+        <% if (picks.length) { %>
+        <div class="ed-ctas ed-picks" data-matcher role="group" aria-label="Pick an interest">
+          <% picks.forEach((m, i) => { const t = (tagList(m.interests)[0] || m.industry); %>
+            <button type="button" class="ed-pill ed-pill-ghost<%= i === 0 ? ' on' : '' %>" aria-pressed="<%= i === 0 %>" data-name="<%= m.name %>" data-title="<%= m.job_title %>" data-initials="<%= initials(m.name) %>" data-color="<%= m.avatar_color %>" data-score="<%= 96 - i * 3 %>"><%= t %></button>
+          <% }) %>
+        </div>
+        <% } %>
+      </section>
+
+      <section class="ed-ch" id="ch-3" data-ch="2" aria-labelledby="ch3-title">
+        <img class="ed-still" src="/img/3d/step-2.webp" alt="Em on the rocket, hovering by the laptop on the desk" width="1280" height="800" loading="lazy">
+        <p class="ed-kicker"><span>03</span> Get matched</p>
+        <h2 class="ed-title" id="ch3-title">Your request lands with <em>the right mentor.</em></h2>
+        <p class="ed-lede">We rank mentors by shared interests, field, ratings and open times, and we tell you why each one fits.</p>
+        <% if (picks.length) { %>
+        <p class="ed-match" data-match-result aria-live="polite">
+          <span class="ed-match-k">Top match</span>
+          <span><strong data-m-name><%= picks[0].name %></strong>, <span data-m-title><%= picks[0].job_title %></span></span>
+          <span class="ed-match-score"><b data-m-score>96</b>% fit</span>
+        </p>
+        <% } %>
+        <div class="ed-ctas">
+          <a class="ed-pill ed-pill-ghost" href="/mentors">Browse mentors <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+
+      <section class="ed-ch" id="ch-4" data-ch="3" aria-labelledby="ch4-title">
+        <img class="ed-still" src="/img/3d/step-3.webp" alt="The laptop screen showing a MentorshipMatch mentor profile" width="1280" height="800" loading="lazy">
+        <p class="ed-kicker"><span>04</span> Meet and grow</p>
+        <h2 class="ed-title" id="ch4-title">Ask, chat and meet, <em>all in one place.</em></h2>
+        <p class="ed-lede">On that screen, Maya opens her top match, sends a request, then chats with her mentor before their session. Every click is a real page on this site, and video sessions open right in your browser.</p>
+        <div class="ed-ctas">
+          <a class="ed-pill ed-pill-ghost" href="<%= member ? '/sessions' : '/mentors' %>"><%= member ? 'My sessions' : 'See a mentor profile' %> <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+
+      <section class="ed-ch" id="ch-5" data-ch="4" aria-labelledby="ch5-title">
+        <%- include('em', { size: 300, pose: 'wave', rocket: true, cls: 'ed-em' }) %>
+        <p class="ed-kicker"><span>05</span> Meet Em</p>
+        <h2 class="ed-title" id="ch5-title">Em rides along <em>on every page.</em></h2>
+        <p class="ed-lede">Em is your AI guide. Em finds mentors who fit, drafts polite request messages, and helps you prepare questions before a session.</p>
+        <div class="ed-ctas">
+          <% if (member) { %>
+            <a class="ed-pill" href="/dashboard">Go to my dashboard <span aria-hidden="true">→</span></a>
+            <button type="button" class="ed-pill ed-pill-ghost" data-em-open="Hi Em! What should I do first?">Say hi to Em</button>
+          <% } else { %>
+            <button type="button" class="ed-pill" data-em-open="Hi Em! How do I find a mentor?">Say hi to Em <span aria-hidden="true">→</span></button>
+            <a class="ed-pill ed-pill-ghost" href="/register?role=mentee" data-open-modal="signup-modal">Create a free account</a>
+          <% } %>
+        </div>
+      </section>
+    </div>
+
+    <div class="ed-foot" aria-hidden="true">
+      <span class="ed-foot-num" data-ed-num>01</span>
+      <span class="ed-line"><i data-ed-bar></i><% CH.forEach((c, i) => { %><b style="left:<%= i * 25 %>%"></b><% }) %></span>
+      <span class="ed-foot-num">05</span>
+    </div>
+    <% if (!member) { %><a class="ed-skip" href="#explore">Skip intro</a><% } %>
+  </div>
+  <div class="h3d-track" aria-hidden="true"></div>
+</div>

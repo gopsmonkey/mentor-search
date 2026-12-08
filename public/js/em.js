@@ -58,7 +58,11 @@
   let busy = false;
 
   function setOpen(open) {
-    panel.hidden = !open;
+    // The panel grows out of the Em button and shrinks back into it (motion.js).
+    const MM = window.MM;
+    if (open) { panel.hidden = false; if (MM && MM.morphOpen) MM.morphOpen(launch, panel); }
+    else if (MM && MM.morphClose) MM.morphClose(launch, panel, () => { panel.hidden = true; });
+    else panel.hidden = true;
     dock.classList.toggle('open', open);
     launch.setAttribute('aria-expanded', String(open));
     if (bubble) bubble.hidden = true;
@@ -73,9 +77,36 @@
     if (b.dataset.emOpen) send(b.dataset.emOpen);
   }));
 
-  // Friendly nudge once per browser session.
+  // "SCROLL!": on the scroll story (and the long home page under it), Em points down
+  // when you've just arrived or have stayed put for a while. Scrolling hides it.
+  const scrollBubble = dock.querySelector('[data-em-scroll]');
+  const story = document.querySelector('[data-home3d]');
+  if (scrollBubble && story) {
+    const svg = launch.querySelector('svg.em');
+    let timer = 0, shownY = 0, below = 0;
+    const more = () => scrollY + innerHeight < document.documentElement.scrollHeight - 200;
+    const inStory = () => scrollY < story.offsetTop + story.offsetHeight - innerHeight - 4;
+    const show = () => {
+      if (!panel.hidden || !more() || document.hidden) return;
+      if (!inStory()) { if (below >= 1) return; below++; }
+      if (bubble) bubble.hidden = true;
+      scrollBubble.hidden = false;
+      svg.classList.add('em--point');
+      shownY = scrollY;
+    };
+    const hide = () => { scrollBubble.hidden = true; svg.classList.remove('em--point'); };
+    const arm = (ms) => { clearTimeout(timer); timer = setTimeout(show, ms); };
+    arm(scrollY < 40 ? 1400 : 4500);
+    addEventListener('scroll', () => {
+      if (!scrollBubble.hidden && Math.abs(scrollY - shownY) > 24) hide();
+      arm(inStory() ? 4500 : 15000);
+    }, { passive: true });
+    launch.addEventListener('click', hide);
+  }
+
+  // Friendly nudge once per browser session (not on the story, where Em says "Scroll!" instead).
   try {
-    if (bubble && !sessionStorage.getItem('em-greeted')) {
+    if (bubble && !story && !sessionStorage.getItem('em-greeted')) {
       setTimeout(() => { if (panel.hidden) bubble.hidden = false; }, 2500);
       setTimeout(() => { bubble.hidden = true; }, 11000);
       sessionStorage.setItem('em-greeted', '1');
@@ -199,7 +230,22 @@
     }));
   }
   const s = document.querySelector('[data-slots]');
-  if (s) s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b))));
+  if (s) {
+    const booked = s.querySelector('[data-booked]');
+    s.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      const pick = () => {
+        s.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+        if (booked) {
+          const who = document.querySelector('[data-match-result] [data-m-name]');
+          booked.hidden = false;
+          booked.textContent = `Booked: ${b.textContent} with ${who ? who.textContent : 'your mentor'} (demo). You'll get a reminder.`;
+        }
+      };
+      // the card grows to fit the confirmation (motion.js "Card resize")
+      // (inside the 3D intro, the story card resizes itself)
+      if (window.MM && window.MM.resize && booked && booked.hidden && !s.closest('.is-deck')) window.MM.resize(s.closest('.m-panel') || s, pick); else pick();
+    }));
+  }
 })();
 
 // Inner-page widgets: quick filter, countdown, level ring, resume checklist, profile strength.

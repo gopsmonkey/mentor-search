@@ -7,12 +7,15 @@ change sizes and colors and rebuild.
 Run headless (Blender 4.2 or newer):
 
   blender -b --factory-startup -P tools/blender/build_scene.py -- . [--fast]
-          [--only=glb,hero,steps,icons,safety] [--fonts=<folder with Figtree.ttf>]
+          [--only=glb,hero,steps] [--fonts=<folder with Figtree.ttf>]
+
+Run tools/earth_textures.py first (it bakes the planet textures the space renders use).
 
 Outputs
-  public/models/desk.glb   real-time desk scene for the home page (three.js)
-  public/img/3d/*.webp     Cycles renders: hero poster, story stills,
-                           industry icons and the safety shield
+  public/models/desk.glb   real-time desk room with the laptop (three.js)
+  public/models/em.glb     Em, the mascot, and Em's rocket (three.js), from em_rig.py
+  public/img/3d/*.webp     Cycles renders: the space poster and the three story stills
+                           (used when 3D is off). 2D Em is drawn in SVG (lib/em-svg.js).
 """
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np
@@ -216,9 +219,11 @@ def cyl(name, r, h, material=None, loc=(0, 0, 0), rot=(0, 0, 0), parent=None, r2
     return bevel(ob, w, segs) if b else ob
 
 
-def sphere(name, r, material=None, loc=(0, 0, 0), rot=(0, 0, 0), parent=None, u=32, v=16, scale=None):
+def sphere(name, r, material=None, loc=(0, 0, 0), rot=(0, 0, 0), parent=None, u=32, v=16, scale=None, uvs=False):
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=r)
+    if uvs:
+        bm.loops.layers.uv.new('UVMap')
+    bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=r, calc_uvs=uvs)
     if scale:
         bmesh.ops.scale(bm, vec=scale, verts=bm.verts)
     return from_bm(name, bm, material, loc, rot, parent)
@@ -361,13 +366,62 @@ def set_hidden(ob, hidden):
 
 
 # ================================================================== MATERIALS
+TEX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'textures')
+
+
+def tex_mat(name, tint, slug, rough=0.85, normal=0.6, two_sided=False):
+    """Principled material with a tiling photo texture (base colour x tint) and its normal map.
+    Exports to glTF as baseColorTexture + baseColorFactor + normalTexture."""
+    m = bpy.data.materials.new(name)
+    nt = m.node_tree
+    b = principled(m)
+    b.inputs['Roughness'].default_value = rough
+    col = nt.nodes.new('ShaderNodeTexImage')
+    col.image = bpy.data.images.load(os.path.join(TEX_DIR, slug + '_diff.jpg'))
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'
+    mix.inputs['Factor'].default_value = 1.0
+    mix.inputs['B'].default_value = rgb(tint)
+    nt.links.new(col.outputs['Color'], mix.inputs['A'])
+    nt.links.new(mix.outputs['Result'], b.inputs['Base Color'])
+    nor = nt.nodes.new('ShaderNodeTexImage')
+    nor.image = bpy.data.images.load(os.path.join(TEX_DIR, slug + '_nor_gl.jpg'))
+    nor.image.colorspace_settings.name = 'Non-Color'
+    nm = nt.nodes.new('ShaderNodeNormalMap')
+    nm.inputs['Strength'].default_value = normal
+    nt.links.new(nor.outputs['Color'], nm.inputs['Color'])
+    nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+    m.diffuse_color = rgb(tint)
+    m.use_backface_culling = not two_sided
+    MATS[name] = m
+    return m
+
+
+def box_uv(ob, tile=1.0):
+    """UVs by projecting each face along its main axis (object space, `tile` metres per repeat)."""
+    me = ob.data
+    uv = me.uv_layers.get('UVMap') or me.uv_layers.new(name='UVMap')
+    for poly in me.polygons:
+        n = poly.normal
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        a, b_ = [(1, 2), (0, 2), (0, 1)][ax]
+        for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            uv.data[li].uv = (co[a] / tile, co[b_] / tile)
+    return ob
+
+
 M = {
     'oak': mat('Oak', '#A8743F', rough=0.42, coat=0.25),
     'oakDark': mat('OakDark', '#6B4A30', rough=0.5),
-    'wall': mat('Wall', '#E6DED2', rough=0.92),
+    'wall': tex_mat('Wall', '#ECE3D6', 'white_stucco', rough=0.9, normal=0.35),
+    'linen': tex_mat('Linen', '#EFE8DA', 'rough_linen', rough=0.95, normal=0.8, two_sided=True),
+    'jute': tex_mat('Jute', '#C9B48E', 'hessian_230', rough=1.0, normal=0.9),
+    'wire': mat('Wire', '#3A3428', rough=0.6),
+    'fairy': mat('FairyBulb', '#FFE2A8', rough=0.3, emit='#FFC870', strength=9.0),
+    'plate': mat('SwitchPlate', '#F4F1EA', rough=0.35),
     'trim': mat('Trim', '#F4F0E8', rough=0.55),
     'floor': mat('Floor', '#4A382C', rough=0.55),
-    'rug': mat('Rug', '#2F3A5C', rough=1.0),
     'cork': mat('Cork', '#C39563', rough=0.95),
     'paper': mat('Paper', '#FBFAF6', rough=0.85, two_sided=True),
     'ink': mat('Ink', '#A3ABBA', rough=0.8),
@@ -383,11 +437,13 @@ M = {
     'charcoal2': mat('Charcoal2', '#3A3D45', rough=0.5),
     'terracotta': mat('Terracotta', '#C8694A', rough=0.75),
     'cream': mat('Cream', '#F1E8D6', rough=0.85),
-    'alu': mat('Aluminium', '#C5CAD1', rough=0.3, metal=1.0),
-    'trackpad': mat('Trackpad', '#AEB4BD', rough=0.22, metal=0.8),
-    'keyWell': mat('KeyWell', '#15171C', rough=0.6),
-    'keys': mat('Keys', '#2C2F37', rough=0.55),
-    'bezel': mat('Bezel', '#0B0C0F', rough=0.2),
+    'macAlu': mat('MacAluminium', '#8D929A', rough=0.34, metal=1.0),
+    'trackpad': mat('Trackpad', '#7E838B', rough=0.16, metal=0.9),
+    'keyWell': mat('KeyWell', '#101114', rough=0.6),
+    'grille': mat('Grille', '#3C3F45', rough=0.7, metal=0.6),
+    'hinge': mat('Hinge', '#16171A', rough=0.4),
+    'keys': mat('Keys', '#121316', rough=0.55),
+    'bezel': mat('Bezel', '#050507', rough=0.06, coat=1.0),
     'screen': mat('Screen', '#0E1424', rough=0.15, emit='#0E1424', strength=1.0),
     'brass': mat('Brass', '#C8A15A', rough=0.28, metal=1.0),
     'shade': mat('Shade', '#232838', rough=0.45),
@@ -426,7 +482,7 @@ for i, (x, y) in enumerate(((-0.86, -0.36), (0.86, -0.36), (-0.86, 0.36), (0.86,
 
 # -- room: floor, rug, a wall with a real window opening, skyline outside
 box('Floor', (10, 10, 0.02), M['floor'], loc=(0, 0, -0.775), b=0)
-box('Rug', (2.6, 1.8, 0.012), M['rug'], loc=(0, -0.35, -0.759), b=0.004)
+box_uv(box('Rug', (2.6, 1.8, 0.012), M['jute'], loc=(0, -0.35, -0.759), b=0.004), 0.6)
 WY, WT = 0.56, 0.08               # wall front face and thickness
 WX0, WX1, WZ0, WZ1 = 0.28, 0.98, 0.48, 1.38   # window opening
 boxes('Wall', [
@@ -435,6 +491,7 @@ boxes('Wall', [
     ((WX1 - WX0, WT, WZ0 + 0.77), ((WX0 + WX1) / 2, WY + WT / 2, (WZ0 - 0.77) / 2), 0),
     ((WX1 - WX0, WT, 3.23 - WZ1), ((WX0 + WX1) / 2, WY + WT / 2, (WZ1 + 3.23) / 2), 0),
 ], [M['wall']], b=0)
+box_uv(bpy.data.objects['Wall'], 0.9)
 box('Baseboard', (10, 0.016, 0.09), M['trim'], loc=(0, WY - 0.008, -0.72), b=0.002)
 fy, fw, mx, mz = WY + 0.035, 0.035, (WX0 + WX1) / 2, (WZ0 + WZ1) / 2
 boxes('WindowFrame', [
@@ -462,6 +519,88 @@ while x < 2.2:
     k += 1
 boxes('City', parts, [M['city'], M['cityLight']], b=0)
 
+# -- linen curtains on a brass rod either side of the window
+def curtain(name, x0, x1, ztop, zbot, folds, y, material):
+    """A hanging curtain: a wavy sheet (more waves = more gathered), hem flaring a little."""
+    bm = bmesh.new()
+    cols, rows = max(24, folds * 8), 18
+    grid = []
+    for i in range(rows + 1):
+        t = i / rows
+        z = ztop + (zbot - ztop) * t
+        row = []
+        for j in range(cols + 1):
+            u = j / cols
+            x = x0 + (x1 - x0) * u
+            amp = 0.022 + 0.01 * t
+            row.append(bm.verts.new((x, y - amp * math.sin(u * folds * 2 * math.pi), z)))
+        grid.append(row)
+    for i in range(rows):
+        for j in range(cols):
+            bm.faces.new((grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = from_bm(name, bm, material)
+    solidify(ob, 0.004)
+    return box_uv(ob, 0.35)
+
+
+CY = WY - 0.075
+curtain('CurtainL', 0.02, 0.3, 1.55, -0.74, 5, CY, M['linen'])
+curtain('CurtainR', 0.96, 1.26, 1.55, -0.74, 5, CY, M['linen'])
+rod('CurtainRod', (-0.02, CY, 1.57), (1.3, CY, 1.57), 0.008, M['brass'], seg=16)
+for x in (-0.035, 1.315):
+    sphere('RodEnd%d' % (x > 0), 0.016, M['brass'], loc=(x, CY, 1.57), u=16, v=10)
+for x in (0.06, 1.22):
+    rod('RodBracket%d' % (x > 0.5), (x, WY, 1.57), (x, CY, 1.57), 0.005, M['brass'], seg=10)
+
+# -- fairy lights draped over the pinboard
+FAIRY = empty('FairyLights')
+pts = []
+for i in range(41):
+    t = i / 40
+    x = -0.95 + 1.02 * t
+    z = 1.32 - 0.14 * math.sin(t * math.pi) - 0.05 * math.sin(t * math.pi * 3) ** 2
+    pts.append((x, WY - 0.03 - 0.02 * math.sin(t * math.pi), z))
+tube('FairyWire', pts, 0.0016, M['wire'], parent=FAIRY, seg=6, caps=False)
+for i in range(2, 40, 3):
+    x, y, z = pts[i]
+    sphere('FairyBulb%d' % i, 1.0, M['fairy'], loc=(x, y - 0.004, z - 0.016), parent=FAIRY, u=12, v=8, scale=(0.008, 0.008, 0.012))
+
+# -- floating shelf right of the window, with books, a small plant and a framed print under it
+SH = empty('Shelf', loc=(1.62, WY - 0.11, 1.08))
+box('ShelfBoard', (0.5, 0.2, 0.03), M['oak'], parent=SH, b=0.004)
+sx = -0.2
+for i, (w, h, c) in enumerate(((0.03, 0.2, M['cobalt']), (0.024, 0.17, M['terracotta']), (0.034, 0.22, M['charcoal']),
+                               (0.026, 0.18, M['lime']), (0.03, 0.19, M['iceCobalt']))):
+    box('ShelfBook%d' % i, (w, 0.15, h), c, loc=(sx + w / 2, 0.0, 0.015 + h / 2), rot=(0, 0.0 if i < 4 else -0.32, 0),
+        parent=SH, b=0.002)
+    sx += w + 0.003
+lathe('ShelfPot', [(0, 0), (0.035, 0), (0.042, 0.07), (0.046, 0.075), (0, 0.075)], M['terracotta'], loc=(0.14, 0, 0.015),
+      parent=SH, b=0.002)
+for i in range(5):
+    a = i * 2 * math.pi / 5
+    sphere('ShelfSucc%d' % i, 1.0, M['leaf2'], loc=(0.14 + math.cos(a) * 0.016, math.sin(a) * 0.016, 0.1), parent=SH,
+           rot=(math.cos(a) * 0.5, math.sin(a) * 0.5, 0), u=12, v=8, scale=(0.012, 0.012, 0.03))
+PR = empty('Print', loc=(1.62, WY - 0.012, 0.66))
+boxes('PrintFrame', [((0.5, 0.02, 0.025), (0, 0, 0.1675), 0), ((0.5, 0.02, 0.025), (0, 0, -0.1675), 0),
+                     ((0.025, 0.02, 0.36), (-0.2375, 0, 0), 0), ((0.025, 0.02, 0.36), (0.2375, 0, 0), 0),
+                     ((0.45, 0.004, 0.31), (0, 0.004, 0), 1)], [M['charcoal'], M['paper']], parent=PR, b=0.003)
+_poster = os.path.join(IMG_DIR, 'space.webp')
+if os.path.exists(_poster):
+    pim = bpy.data.images.load(_poster)
+    pim.scale(512, 288)
+    pm = bpy.data.materials.new('PrintArt')
+    pb = principled(pm)
+    ptex = pm.node_tree.nodes.new('ShaderNodeTexImage')
+    ptex.image = pim
+    pm.node_tree.links.new(ptex.outputs['Color'], pb.inputs['Base Color'])
+    pb.inputs['Roughness'].default_value = 0.4
+    plane_xz('PrintArt', 0.4, 0.225, pm, loc=(0, -0.0005, 0.01), parent=PR)
+
+# -- light switch beside the desk
+box('LightSwitch', (0.07, 0.01, 0.115), M['plate'], loc=(-1.12, WY - 0.005, 0.32), b=0.003)
+box('LightSwitchRocker', (0.022, 0.012, 0.042), M['plate'], loc=(-1.12, WY - 0.01, 0.32), rot=(0.12, 0, 0), b=0.002)
+
 # -- pinboard on the wall
 PB = empty('Pinboard', loc=(-0.42, WY - 0.01, 0.86))
 box('Cork', (0.9, 0.016, 0.56), M['cork'], parent=PB, b=0.002)
@@ -473,7 +612,16 @@ FY = -0.0095   # cork surface (local y)
 
 
 def pin(name, loc, material, parent):
-    return sphere(name, 0.0085, material, loc=loc, parent=parent, u=16, v=10, scale=(1, 0.7, 1))
+    """A pushpin: a coloured head and a steel needle that goes into the cork (+Y).
+    The empty keeps the card's axes, so moving it along -Y pulls the pin straight out."""
+    P = empty(name, loc=loc, parent=parent)
+    R = (math.pi / 2, 0, 0)           # lathe axis +Z -> -Y (toward the room)
+    lathe(name + 'Head', [(0, -0.001), (0.0068, -0.001), (0.0074, 0.0006), (0.0046, 0.0026), (0.0042, 0.0078),
+                          (0.0072, 0.0092), (0.0076, 0.011), (0.0058, 0.0128), (0, 0.0132)], material, rot=R, parent=P,
+          steps=24, b=0)
+    lathe(name + 'Needle', [(0, -0.016), (0.0002, -0.016), (0.0008, -0.0145), (0.0008, 0), (0, 0)], M['steel'], rot=R,
+          parent=P, steps=10, b=0)
+    return P
 
 
 # calendar sheet (static)
@@ -492,7 +640,7 @@ boxes('PolaroidCard', [((0.11, 0.002, 0.13), (0, -0.001, 0), 0), ((0.092, 0.0006
 # sticky note (static)
 box('BoardSticky', (0.075, 0.0015, 0.075), M['lime'], loc=(0.31, FY - 0.001, -0.19), rot=(0, -0.14, 0), parent=PB, b=0)
 
-# interest cards: these pop in on scroll (origin = pin, so they scale from the pin)
+# interest cards: the page pins these to the board as you scroll (origin = pin, so they swing on it)
 CARD_SPECS = [  # name, pin xz, size, tilt, card material, label material, pin material
     ('Card1', (-0.3, 0.2), (0.2, 0.13), -0.08, M['ice'], M['label1'], M['cobalt']),
     ('Card2', (-0.06, 0.085), (0.22, 0.145), 0.06, M['lime'], M['label2'], M['pinRed']),
@@ -506,24 +654,50 @@ for name, (px, pz), (cw, ch), tilt, cm, lm, pm in CARD_SPECS:
     pin(name + 'Pin', (0, -0.006, 0), pm, C)
     CARDS.append(C)
 
-# -- laptop (LidPivot rotates: open = -0.28 rad, closed = +pi/2)
-LP = empty('Laptop', loc=(0.06, 0.05, 0), rot=(0, 0, -0.08))
-box('LaptopBase', (0.34, 0.235, 0.012), M['alu'], loc=(0, 0, 0.006), parent=LP, b=0.004, segs=3)
-box('KeyWell', (0.302, 0.112, 0.0008), M['keyWell'], loc=(0, 0.036, 0.0118), parent=LP, b=0)
+# -- laptop: a thin, MacBook-style aluminium notebook (no logo). LidPivot rotates: open = -0.3 rad, closed = +pi/2
+def rrect(w, h, r, n=8):
+    """Rounded-rectangle outline, centred on the origin."""
+    pts = []
+    for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+        for i in range(n + 1):
+            a = math.radians(a0 + 90 * i / n)
+            pts.append((cx + math.cos(a) * r, cy + math.sin(a) * r))
+    return pts
+
+
+LW, LD, LT = 0.318, 0.222, 0.0118      # width, depth, base thickness
+LH = 0.206                              # lid height
+LP = empty('Laptop', loc=(0.04, 0.06, 0), rot=(0, 0, -0.06))
+outline_solid('LaptopBase', rrect(LW, LD, 0.012), LT, M['macAlu'], loc=(0, 0, LT / 2), parent=LP, b=0.0018, segs=3, plane='XY')
+outline_solid('KeyWell', rrect(0.272, 0.118, 0.004), 0.0006, M['keyWell'], loc=(0, 0.04, LT + 0.0001), parent=LP, b=0, plane='XY')
+for sx in (-1, 1):   # speaker grilles either side of the keyboard
+    outline_solid('Grille%d' % (sx > 0), rrect(0.013, 0.112, 0.003), 0.0004, M['grille'], loc=(sx * 0.149, 0.04, LT + 0.0001), parent=LP, b=0, plane='XY')
 kparts = []
-for r_ in range(5):
-    for c_ in range(13):
-        if r_ == 4 and 4 <= c_ <= 8:
-            continue
-        kparts.append(((0.0188, 0.0168, 0.0014), (-0.1356 + c_ * 0.0226, 0.0817 - r_ * 0.0204, 0.0127), 0))
-kparts.append(((0.11, 0.0168, 0.0014), (0, 0.0817 - 4 * 0.0204, 0.0127), 0))   # space bar
-boxes('Keys', kparts, [M['keys']], parent=LP, b=0.0006, segs=1)
-box('Trackpad', (0.11, 0.066, 0.0006), M['trackpad'], loc=(0, -0.072, 0.0121), parent=LP, b=0)
-LID = empty('LidPivot', loc=(0, 0.1175, 0.012), rot=(-0.28, 0, 0), parent=LP)
-box('Lid', (0.34, 0.007, 0.228), M['alu'], loc=(0, 0.0035, 0.116), parent=LID, b=0.003, segs=3)
-plane_xz('Bezel', 0.334, 0.222, M['bezel'], loc=(0, -0.0002, 0.116), parent=LID)
-SCREEN = plane_xz('Screen', 0.312, 0.195, M['screen'], loc=(0, -0.0005, 0.119), parent=LID)
-OPEN_LID, CLOSED_LID = -0.28, math.pi / 2
+pitch, ky0 = 0.01935, 0.0905
+for c_ in range(14):   # function row: short keys
+    kparts.append(((0.0172, 0.0098, 0.0012), (-0.1258 + c_ * pitch, ky0, LT + 0.0008), 0))
+for r_, n in enumerate((14, 14, 13, 12)):
+    y = ky0 - 0.0158 - r_ * 0.0196
+    widths = [0.0172] * n
+    if n == 13: widths[0] = widths[-1] = 0.0172 + pitch * 0.5
+    if n == 12: widths[0] = widths[-1] = 0.0172 + pitch
+    x = -0.1258 - 0.0086
+    for w in widths:
+        kparts.append(((w, 0.0172, 0.0012), (x + w / 2, y, LT + 0.0008), 0))
+        x += w + (pitch - 0.0172)
+y = ky0 - 0.0158 - 4 * 0.0196
+x = -0.1344
+for w in (0.0172, 0.0172, 0.0172, 0.0215, 0.0985, 0.0215, 0.0172, 0.0172, 0.0172):
+    kparts.append(((w, 0.0172, 0.0012), (x + w / 2, y, LT + 0.0008), 0))
+    x += w + (pitch - 0.0172)
+boxes('Keys', kparts, [M['keys']], parent=LP, b=0.0005, segs=1)
+outline_solid('Trackpad', rrect(0.148, 0.088, 0.006), 0.0005, M['trackpad'], loc=(0, -0.0655, LT + 0.00005), parent=LP, b=0, plane='XY')
+cyl('Hinge', 0.0055, 0.27, M['hinge'], loc=(-0.135, LD / 2 - 0.0065, LT - 0.001), rot=(0, math.pi / 2, 0), parent=LP, seg=20, b=0.001)
+LID = empty('LidPivot', loc=(0, LD / 2 - 0.0065, LT), rot=(-0.3, 0, 0), parent=LP)
+outline_solid('Lid', rrect(LW, LH, 0.012), 0.0052, M['macAlu'], loc=(0, 0.0026, LH / 2 + 0.002), parent=LID, b=0.0015, segs=3)
+outline_solid('Bezel', rrect(LW - 0.002, LH - 0.002, 0.011), 0.0003, M['bezel'], loc=(0, -0.00015, LH / 2 + 0.002), parent=LID, b=0)
+SCREEN = plane_xz('Screen', 0.3, 0.1948, M['screen'], loc=(0, -0.0006, LH / 2 + 0.0058), parent=LID)
+OPEN_LID, CLOSED_LID = -0.3, math.pi / 2
 
 # -- desk lamp (charcoal shade, brass arms); LampHead aims the light
 LB = Vector((-0.66, 0.2, 0))
@@ -650,62 +824,10 @@ for i, (dx, dy, tx, ty, m_) in enumerate(((0.006, 0.0, 0.03, -0.01, M['pencil'])
 box('Sticky1', (0.07, 0.07, 0.003), M['lime'], loc=(0.2, -0.31, 0.0015), rot=(0, 0, 0.3), b=0.0006)
 box('Sticky2', (0.07, 0.07, 0.003), M['ice2'], loc=(0.215, -0.33, 0.0045), rot=(0, 0, -0.12), b=0.0006)
 
-# -- paper airplane (flies to the laptop in step 2). Nose points +Y.
-def paper_plane(name, loc, rot, parent=None):
-    bm = bmesh.new()
-    N, T, K = (0, 0.12, 0), (0, -0.07, 0), (0, -0.07, -0.026)
-    L, R = (-0.074, -0.07, 0.008), (0.074, -0.07, 0.008)
-    Lm, Rm = (-0.026, -0.07, 0.002), (0.026, -0.07, 0.002)
-    V = {k: bm.verts.new(p) for k, p in dict(N=N, T=T, K=K, L=L, R=R, Lm=Lm, Rm=Rm).items()}
-    for f in (('N', 'Lm', 'L'), ('N', 'T', 'Lm'), ('N', 'R', 'Rm'), ('N', 'Rm', 'T'), ('N', 'K', 'T')):
-        bm.faces.new([V[k] for k in f])
-    ob = from_bm(name, bm, M['paper'], loc=loc, rot=rot, parent=parent, smooth=False)
-    return solidify(ob, 0.0008)
-
-
-PLANE_REST = ((-0.1, -0.27, 0.027), (0, 0, 0.9))
-PLANE = paper_plane('PaperPlane', *PLANE_REST)
-
-# -- Em, the MentorshipMatch mascot, as a little desk figurine (built from the SVG's own coordinates)
-EM = empty('Em', loc=(-0.22, 0.06, 0), rot=(0, 0, 0.22))
-S = 0.0012
-
-
-def P(x, y, dy=0.0):
-    return ((x - 60) * S, dy, (98 - y) * S)
-
-
-def em_path(mirror):
-    fx = (lambda x: 120 - x) if mirror else (lambda x: x)
-    pts = line((fx(13), 88), (fx(24), 56), 5) + qbez((fx(24), 56), (fx(28), 47), (fx(37), 48.5), 6)[1:] + \
-        line((fx(37), 48.5), (fx(57), 69), 5)[1:]
-    return [P(x, y) for x, y in pts]
-
-
-tube('EmLimbA', em_path(False), 9.5 * S, M['cobalt'], parent=EM, ref=(0, 1, 0), seg=20, joints=(11,))
-tube('EmLimbB', em_path(True), 9.5 * S, M['iceCobalt'], parent=EM, ref=(0, 1, 0), seg=20, joints=(11,))
-d32 = (math.cos(math.radians(32)), math.sin(math.radians(32)))
-tube('EmHand', [P(60 - 5.5 * d32[0], 68.5 - 5.5 * d32[1], -3 * S), P(60 + 5.5 * d32[0], 68.5 + 5.5 * d32[1], -3 * S)],
-     7.5 * S, M['lime'], parent=EM, seg=20)
-for side, cx, ring in (('L', 27, M['cobalt']), ('R', 93, M['iceCobalt'])):
-    E = empty('EmEye' + side, loc=P(cx, 20), parent=EM)
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=16, radius=16 * S)
-    bmesh.ops.scale(bm, vec=(1, 0.78, 1), verts=bm.verts)
-    for f in bm.faces:
-        f.material_index = 1 if f.calc_center_median().z > 0.42 * 16 * S else 0
-    from_bm('EmEyeBall' + side, bm, [M['white'], ring], parent=E)
-    torus('EmEyeRing' + side, 16 * S, 2.3 * S, ring, rot=(math.pi / 2, 0, 0), parent=E, seg=32, rseg=8)
-    PUP = empty('EmPupil' + side, parent=E)
-    front = -16 * S * 0.78
-    sphere('EmIris' + side, 7 * S, M['charcoal'], loc=(0, front + 0.0008, -1 * S), parent=PUP, u=20, v=10, scale=(1, 0.35, 1))
-    sphere('EmGlint' + side, 2.2 * S, M['white'], loc=(2.5 * S, front - 0.0012, 1.5 * S), parent=PUP, u=12, v=6, scale=(1, 0.4, 1))
-
 # -- camera bookmarks (exported as empties; the web page reads their positions + "fov"/"shift")
 CAMS = {
-    'Hero':  ((0.12, -2.0, 0.8), (0.06, 0.2, 0.4), 34.0, -0.13),
-    'Step1': ((-0.32, -0.86, 0.92), (-0.4, 0.55, 0.84), 34.0, -0.14),
-    'Step2': ((0.48, -0.84, 0.46), (0.0, 0.12, 0.13), 34.0, 0.14),
+    'Room': ((-0.62, -1.72, 0.98), (0.08, 0.57, 0.78), 46.0, 0.0),
+    'Desk': ((0.5, -0.78, 0.42), (0.14, 0.1, 0.17), 32.0, 0.0),
 }
 for k, (pos, tgt, fov, shift) in CAMS.items():
     c = empty('Cam' + k, loc=pos)
@@ -716,17 +838,24 @@ for k, (pos, tgt, fov, shift) in CAMS.items():
 log('scene built:', len([o for o in COLLS['Desk'].all_objects]), 'objects')
 
 # ================================================================== EXPORT GLB
-if want('glb'):
-    LID.rotation_euler.x = OPEN_LID
+def export(coll, path):
     for o in bpy.data.objects:
         o.select_set(False)
-    for o in COLLS['Desk'].all_objects:
+    for o in COLLS[coll].all_objects:
         o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=GLB, export_format='GLB', use_selection=True, export_apply=True,
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True,
                               export_yup=True, export_extras=True, export_cameras=False, export_lights=False,
                               export_animations=False, export_texcoords=True, export_normals=True,
-                              export_tangents=False, export_draco_mesh_compression_enable=False)
-    log('GLB', GLB, '%.0f KB' % (os.path.getsize(GLB) / 1024))
+                              export_tangents=False, export_draco_mesh_compression_enable=False,
+                              export_image_format='WEBP')
+    log('GLB', path, '%.0f KB' % (os.path.getsize(path) / 1024))
+
+
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'em_rig.py')).read())
+if want('glb'):
+    LID.rotation_euler.x = OPEN_LID
+    export('Desk', GLB)
+    export('EmRig', os.path.join(os.path.dirname(GLB), 'em.glb'))
 
 # ================================================================== RENDER SETUP
 prefs = bpy.context.preferences.addons['cycles'].preferences
@@ -816,14 +945,13 @@ SKY_STOPS = [(0.0, '#F6C39A'), (0.3, '#F0A98A'), (0.55, '#9C8DB4'), (1.0, '#3F5D
 wood_grain(M['oak'], '#8E6845', '#B48B63')
 wood_grain(M['oakDark'], '#5A3C25', '#7A5638', scale=10)
 speckle(M['cork'], '#B07F4F', '#D2A673', scale=420, bump=0.35)
-speckle(M['wall'], '#E1D8CB', '#EAE3D8', scale=60, bump=0.04)
-speckle(M['rug'], '#2A3454', '#36426A', scale=500, bump=0.2)
 gradient_emission(M['sky'], SKY_STOPS, 1.6)
 sky.visible_shadow = False
 
 
-def draw_screen(kind, W=1024, H=640):
-    """Rasterize a simple app screen (signed-distance shapes) for the stills."""
+def draw_screen(kind, W=1024, H=665):
+    """Rasterize a macOS-style screen (signed-distance shapes) for the stills.
+    The live page draws its own animated version on a canvas (src/home3d/screen.js)."""
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32) + 0.5
     img = np.ones((H, W, 3), np.float32)
 
@@ -843,41 +971,47 @@ def draw_screen(kind, W=1024, H=640):
     def ci(cx, cy, r):
         return np.hypot(xx - cx, yy - cy) - r
 
+    # wallpaper: navy -> blue -> teal sweep
+    t = np.clip((xx * 0.6 + yy) / (W * 0.6 + H), 0, 1)[..., None]
+    img[:] = C('#0B1A44') * (1 - t) + C('#2C6CB0') * t
+    glow = np.exp(-((xx - W * 0.78) ** 2 + (yy - H * 0.85) ** 2) / (2 * 260 ** 2))[..., None]
+    img[:] = img * (1 - glow * 0.7) + C('#34C3A8') * glow * 0.7
+    put(rr(W / 2, 11, W, 22, 0), '#0B1020', 0.55)                      # menu bar
+    put(rr(W / 2, 6, 150, 34, 10), '#000000')                         # notch
+    # browser window
+    put(rr(W / 2 + 2, 344, 860, 560, 14), '#000000', 0.25)
+    put(rr(W / 2, 340, 860, 560, 14), '#F5F7FB')
+    put(np.maximum(rr(W / 2, 340, 860, 560, 14), yy - 104), '#E9EDF4')
+    for i, c in enumerate(('#FF5F57', '#FEBC2E', '#28C840')):
+        put(ci(W / 2 - 404 + i * 20, 82, 6), c)
+    put(rr(W / 2, 82, 360, 26, 8), '#FFFFFF')
+    put(rr(W / 2 - 40, 82, 150, 8, 4), '#9AA3B2')
     if kind == 'call':
-        img[:] = C('#14161B')
-        t = np.clip((yy - 40) / 500, 0, 1)[..., None]
-        grad = C('#3463E6') * (1 - t) + C('#0E2A78') * t
-        al = np.clip(0.5 - rr(512, 296, 972, 528, 22), 0, 1)[..., None]
-        img[:] = img * (1 - al) + grad * al
-        put(rr(512, 540, 360, 250, 120), '#C6F432')
-        put(rr(512, 420, 70, 60, 20), '#A86E4C')
-        put(ci(512, 310, 84), '#B57A55')
-        put(rr(512, 246, 190, 76, 38), '#2A1B14')
-        put(rr(140, 520, 210, 40, 20), '#000000', 0.45)
-        put(rr(118, 520, 130, 10, 5), '#FFFFFF', 0.9)
-        put(rr(856, 455, 190, 128, 14), '#EEF4FF')
-        put(rr(856, 502, 96, 56, 28), '#1E4FD8')
-        put(ci(856, 446, 26), '#7A4E36')
-        put(rr(512, 603, 1024, 74, 0), '#14161B')
-        for x in (392, 452, 512, 572):
-            put(ci(x, 604, 19), '#3A3D45')
-        put(rr(652, 604, 70, 38, 19), '#E5484D')
+        put(rr(W / 2, 360, 820, 470, 12), '#13234D')
+        put(ci(W / 2, 330, 70), '#C68B62')
+        put(rr(W / 2, 450, 260, 150, 75), '#34C3A8')
+        put(rr(W / 2 + 300, 520, 160, 100, 10), '#2C6CB0')
+        for x in (W / 2 - 60, W / 2, W / 2 + 60):
+            put(ci(x, 570, 18), '#3A3D45')
+        put(ci(W / 2 + 120, 570, 18), '#E5484D')
     else:
-        img[:] = C('#EEF4FF')
-        put(rr(512, 28, 1100, 56, 0), '#FFFFFF')
-        put(rr(52, 28, 26, 26, 8), '#1E4FD8')
-        put(rr(150, 28, 140, 12, 6), '#1E2026')
-        put(rr(512, 330, 660, 430, 28), '#FFFFFF')
-        put(ci(352, 250, 66), '#1E4FD8')
-        put(rr(540, 226, 240, 26, 13), '#1E2026')
-        put(rr(510, 272, 180, 16, 8), '#5B6170')
-        d = np.abs(ci(740, 250, 54)) - 9
-        put(d, '#DCE8FF')
-        ang = (np.arctan2(yy - 250, xx - 740) + np.pi / 2) % (2 * np.pi)
-        put(np.where(ang < 0.96 * 2 * np.pi, d, 1e3), '#8DB40F')
-        for i, col in enumerate(('#C6F432', '#DCE8FF', '#DCE8FF')):
-            put(rr(330 + i * 160, 380, 140, 40, 20), col)
-        put(rr(512, 470, 300, 56, 28), '#1E4FD8')
+        put(rr(W / 2 - 150, 250, 260, 22, 11), '#1E2026')
+        for i in range(3):
+            cx = W / 2 - 270 + i * 270
+            put(rr(cx, 400, 240, 220, 16), '#FFFFFF')
+            put(ci(cx, 350, 38), ('#2C6CB0', '#34C3A8', '#13234D')[i])
+            put(rr(cx, 412, 150, 14, 7), '#1E2026')
+            put(rr(cx, 440, 110, 10, 5), '#9AA3B2')
+            put(rr(cx, 480, 120, 30, 15), '#2C6CB0' if i == 0 else '#E8EEF8')
+        if kind == 'em':   # Em popping up as the in-app guide
+            ex, ey = W / 2 + 330, 560
+            put(ci(ex, ey + 30, 30), '#2C6CB0')
+            put(rr(ex, ey, 92, 80, 40), '#F2F4F9')
+            put(rr(ex, ey + 2, 70, 50, 24), '#0C1838')
+            for dx in (-14, 14):
+                put(rr(ex + dx, ey, 9, 16, 4.5), '#5FF2D6')
+            put(rr(ex - 120, ey - 40, 170, 44, 14), '#FFFFFF')
+            put(rr(ex - 125, ey - 44, 120, 9, 4.5), '#1E2026')
     rgba = np.concatenate([img, np.ones((H, W, 1), np.float32)], axis=2)
     im = bpy.data.images.new('Screen_' + kind, W, H, alpha=False)
     im.pixels.foreach_set(np.flipud(rgba).ravel())
@@ -905,7 +1039,11 @@ def screen_material(img):
 
 
 SCREEN_MATS = {'off': M['screen'], 'match': screen_material(draw_screen('match')),
-               'call': screen_material(draw_screen('call'))}
+               'em': screen_material(draw_screen('em')), 'call': screen_material(draw_screen('call'))}
+_site = os.path.join(ROOT, 'tools', 'blender', 'screen-still.png')   # a frame of src/home3d/screen.js
+SCREEN_MATS['site'] = screen_material(bpy.data.images.load(_site)) if os.path.exists(_site) else SCREEN_MATS['em']
+_site0 = os.path.join(ROOT, 'tools', 'blender', 'screen-still-0.png')   # same, before Em arrives
+SCREEN_MATS['site0'] = screen_material(bpy.data.images.load(_site0)) if os.path.exists(_site0) else SCREEN_MATS['match']
 
 # -- lights for the stills (not exported)
 use('DeskLights')
@@ -1001,16 +1139,13 @@ def render(name, samples):
     log('rendered', name, '%.0fs' % (time.time() - t), '%.0f KB' % (os.path.getsize(path) / 1024))
 
 
-def desk_state(cards, lid, screen, plane=None):
+
+
+def desk_state(cards, lid, screen):
     for C in CARDS:
         set_hidden(C, not cards)
     LID.rotation_euler.x = lid
     SCREEN.data.materials[0] = SCREEN_MATS[screen]
-    if plane is None:
-        set_hidden(PLANE, True)
-    else:
-        set_hidden(PLANE, False)
-        PLANE.location, PLANE.rotation_euler = plane
     bpy.context.view_layer.update()
     sm = SCREEN.matrix_world
     center = sm @ Vector((0, 0, 0))
@@ -1022,31 +1157,232 @@ def desk_state(cards, lid, screen, plane=None):
     return center, normal
 
 
-# ================================================================== DESK STILLS
-if want('hero') or want('steps'):
-    if want('hero'):
-        desk_state(False, CLOSED_LID, 'off', PLANE_REST)
-        p, t, f, s = CAMS['Hero']
-        aim_camera(p, t, f, s, 1920, 1080)
-        render('hero', 192)
-    if want('steps'):
-        desk_state(True, CLOSED_LID, 'off', PLANE_REST)
-        p, t, f, s = CAMS['Step1']
-        aim_camera(p, t, f, 0.0, 1280, 800)
-        render('step-1', 128)
-        desk_state(True, OPEN_LID, 'match', ((-0.06, -0.12, 0.3), (-0.35, 0.1, 0.35)))
-        p, t, f, s = CAMS['Step2']
-        aim_camera(p, t, f, 0.0, 1280, 800)
-        render('step-2', 128)
-        center, normal = desk_state(True, OPEN_LID, 'call', None)
-        aim_camera(center + normal * 0.5 + Vector((0, 0, 0.03)), center, 34.0, 0.0, 1280, 800)
-        render('step-3', 128)
+# ------------------------------------------------------------------ Em poses (stills only)
+def pose(riding=False, wave=0.0, happy=False, scale=1.0, loc=(0, 0, 0), rot=(0, 0, 0)):
+    """Place Em: on the rocket's seat, or free at loc/rot. wave: 0 = arms down, 1 = right arm up."""
+    EM.parent = None
+    EM.matrix_parent_inverse = Matrix()
+    if riding:
+        EM.parent = SEAT
+        EM.location, EM.rotation_euler, EM.scale = (0, 0, -0.07), (0, 0, 0.55), (0.62,) * 3
+        EM_PARTS['ArmL'].rotation_euler = (-0.9, 0, 0)
+        EM_PARTS['ArmR'].rotation_euler = (-0.9, 0, 0)
+    else:
+        EM.location, EM.rotation_euler, EM.scale = loc, rot, (scale,) * 3
+        EM_PARTS['ArmL'].rotation_euler = (0, 0.25, 0)
+        EM_PARTS['ArmR'].rotation_euler = (0, -1.5 * wave, 0)
+    for k in ('SmileL', 'SmileR'):
+        set_hidden(EM_PARTS[k], not happy)
+    for k in ('EyeL', 'EyeR'):
+        set_hidden(EM_PARTS[k], happy)
+    bpy.context.view_layer.update()
 
-# ================================================================== ICONS
-if want('icons') or want('safety'):
-    COLLS['Desk'].hide_render = True
-    COLLS['DeskLights'].hide_render = True
-    COLLS['DeskText'].hide_render = True
-    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons.py')).read())
+
+def rocket_at(loc, rot, scale, flame=True, visible=True):
+    ROCKET.location, ROCKET.rotation_euler, ROCKET.scale = loc, rot, (scale,) * 3
+    set_hidden(ROCKET, not visible)
+    set_hidden(EM_PARTS['Flame'], not flame)
+    set_hidden(EM_PARTS['FlameCore'], not flame)
+
+
+# ------------------------------------------------------------------ space set (stills only)
+use('Space')
+EARTH_R = 7.0
+EARTH_AT = Vector((7.4, 15.0, -6.6))
+
+
+def image_mat(name, path, alpha_path=None, emit=0.0):
+    m = bpy.data.materials.new(name)
+    nt = m.node_tree
+    b = principled(m)
+    tex = nt.nodes.new('ShaderNodeTexImage')
+    tex.image = bpy.data.images.load(path)
+    nt.links.new(tex.outputs['Color'], b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = 0.62
+    if alpha_path:
+        b.inputs['Base Color'].default_value = (1, 1, 1, 1)
+        nt.links.remove(b.inputs['Base Color'].links[0])
+        tex.image.colorspace_settings.name = 'Non-Color'
+        nt.links.new(tex.outputs['Color'], b.inputs['Alpha'])
+        b.inputs['Roughness'].default_value = 0.9
+    return m
+
+
+EARTH = sphere('Earth', EARTH_R, image_mat('EarthSurface', os.path.join(IMG_DIR, 'earth.webp')), loc=EARTH_AT,
+               rot=(0.32, 0.1, 2.2), u=128, v=64, uvs=True)
+sphere('EarthClouds', EARTH_R * 1.012, image_mat('EarthClouds', os.path.join(IMG_DIR, 'earth-clouds.webp'), alpha_path=True),
+       loc=EARTH_AT, rot=(0.32, 0.1, 2.9), u=128, v=64, uvs=True)
+atm = bpy.data.materials.new('Atmosphere')
+nt = atm.node_tree
+nt.nodes.clear()
+out = nt.nodes.new('ShaderNodeOutputMaterial')
+lw = node(nt, 'ShaderNodeLayerWeight', Blend=0.42)
+ramp = nt.nodes.new('ShaderNodeValToRGB')
+ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.45, (0, 0, 0, 1)
+ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 1.0, (0.55, 0.55, 0.55, 1)
+emi = node(nt, 'ShaderNodeEmission', Strength=2.2)
+emi.inputs['Color'].default_value = rgb('#6BC8FF')
+tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+mix_ = nt.nodes.new('ShaderNodeMixShader')
+nt.links.new(lw.outputs['Facing'], ramp.inputs['Fac'])
+nt.links.new(ramp.outputs['Color'], mix_.inputs['Fac'])
+nt.links.new(tr.outputs[0], mix_.inputs[1])
+nt.links.new(emi.outputs[0], mix_.inputs[2])
+nt.links.new(mix_.outputs[0], out.inputs['Surface'])
+sphere('Atmosphere', EARTH_R * 1.045, atm, loc=EARTH_AT, u=96, v=48)
+SPACE_SUN = light('SpaceSun', 'SUN', 3.6, '#FFF4E2', (0, 0, 0), aim=(1.0, 0.55, -0.45), angle=1.0)
+SPACE_RIM = light('SpaceRim', 'AREA', 900, '#58B4FF', (3.2, 3.0, -1.4), aim=(0, 0, 0), size=3.0)
+SPACE_FILL = light('SpaceFill', 'AREA', 220, '#C8D4FF', (-2.5, -4.0, 1.5), aim=(0, 0, 0), size=3.0)
+
+
+def space_world():
+    w = bpy.data.worlds.new('Space')
+    nt = w.node_tree
+    bg = next(n for n in nt.nodes if n.type == 'BACKGROUND')
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    vor = node(nt, 'ShaderNodeTexVoronoi', Scale=420.0, Randomness=1.0)
+    vor.voronoi_dimensions = '3D'
+    star = nt.nodes.new('ShaderNodeValToRGB')
+    star.color_ramp.elements[0].position, star.color_ramp.elements[0].color = 0.0, (1, 1, 1, 1)
+    star.color_ramp.elements[1].position, star.color_ramp.elements[1].color = 0.035, (0, 0, 0, 1)
+    pick = nt.nodes.new('ShaderNodeMath')
+    pick.operation = 'GREATER_THAN'
+    pick.inputs[1].default_value = 0.82
+    mul = nt.nodes.new('ShaderNodeMath')
+    mul.operation = 'MULTIPLY'
+    sep = nt.nodes.new('ShaderNodeSeparateColor')
+    neb = node(nt, 'ShaderNodeTexNoise', Scale=1.6, Detail=6.0)
+    nramp = nt.nodes.new('ShaderNodeValToRGB')
+    nramp.color_ramp.elements[0].position, nramp.color_ramp.elements[0].color = 0.45, rgb('#05070F')
+    nramp.color_ramp.elements[1].position, nramp.color_ramp.elements[1].color = 0.75, rgb('#1A2A6A')
+    add = nt.nodes.new('ShaderNodeMix')
+    add.data_type = 'RGBA'
+    add.blend_type = 'ADD'
+    add.inputs['Factor'].default_value = 1.0
+    nt.links.new(tc.outputs['Generated'], vor.inputs['Vector'])
+    nt.links.new(tc.outputs['Generated'], neb.inputs['Vector'])
+    nt.links.new(vor.outputs['Distance'], star.inputs['Fac'])
+    nt.links.new(vor.outputs['Color'], sep.inputs[0])
+    nt.links.new(sep.outputs[0], pick.inputs[0])
+    nt.links.new(star.outputs['Color'], mul.inputs[0])
+    nt.links.new(pick.outputs[0], mul.inputs[1])
+    nt.links.new(neb.outputs['Fac'], nramp.inputs['Fac'])
+    nt.links.new(nramp.outputs['Color'], add.inputs['A'])
+    nt.links.new(mul.outputs[0], add.inputs['B'])
+    nt.links.new(add.outputs['Result'], bg.inputs['Color'])
+    bg.inputs['Strength'].default_value = 1.0
+    return w
+
+
+SPACE_WORLD = space_world()
+DESK_WORLD = SCENE.world
+
+
+def show(space=False, desk=False, studio=False):
+    COLLS['Space'].hide_render = not space
+    COLLS['Desk'].hide_render = not desk
+    COLLS['DeskLights'].hide_render = not desk
+    COLLS['DeskText'].hide_render = not desk
+    COLLS['Studio'].hide_render = not studio
+    SCENE.world = SPACE_WORLD if space else (STUDIO_WORLD if studio else DESK_WORLD)
+    SCENE.render.film_transparent = studio
+    SCENE.render.image_settings.color_mode = 'RGBA' if studio else 'RGB'
+
+
+# ------------------------------------------------------------------ studio lights for transparent cut-outs
+use('Studio')
+light('StudioKey', 'AREA', 160, '#FFF6EA', (-1.6, -2.4, 2.2), aim=(0, 0, 0.5), size=2.0)
+light('StudioFill', 'AREA', 60, '#DCE6FF', (2.2, -2.0, 0.8), aim=(0, 0, 0.5), size=2.0)
+light('StudioRim', 'AREA', 140, '#7FE3D2', (0.8, 2.4, 1.8), aim=(0, 0, 0.5), size=1.5)
+STUDIO_WORLD = bpy.data.worlds.new('Studio')
+sbg = next(n for n in STUDIO_WORLD.node_tree.nodes if n.type == 'BACKGROUND')
+sbg.inputs['Color'].default_value = rgb('#AEB8D0')
+sbg.inputs['Strength'].default_value = 0.5
+
+# ================================================================== STILLS
+def flame_fx(name, cols, strength):
+    """Render-only fire: hot at the nozzle, fading to clear at the tip and the edges.
+    (The GLB keeps the plain material; three.js draws its own additive flame.)"""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(tc.outputs['Generated'], sep.inputs[0])
+    ramp = nt.nodes.new('ShaderNodeValToRGB')          # colour along the flame (Z: 0 tip .. 1 nozzle)
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.0, (*cols[0], 1)
+    ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 1.0, (*cols[2], 1)
+    e = ramp.color_ramp.elements.new(0.55); e.color = (*cols[1], 1)
+    nt.links.new(sep.outputs['Z'], ramp.inputs['Fac'])
+    em = nt.nodes.new('ShaderNodeEmission')
+    em.inputs['Strength'].default_value = strength
+    nt.links.new(ramp.outputs['Color'], em.inputs['Color'])
+    lw = nt.nodes.new('ShaderNodeLayerWeight')           # soft edges
+    lw.inputs['Blend'].default_value = 0.45
+    inv = nt.nodes.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'
+    inv.inputs[0].default_value = 1.0
+    nt.links.new(lw.outputs['Facing'], inv.inputs[1])
+    pw = nt.nodes.new('ShaderNodeMath'); pw.operation = 'POWER'   # fade toward the tip
+    nt.links.new(sep.outputs['Z'], pw.inputs[0]); pw.inputs[1].default_value = 1.3
+    mul = nt.nodes.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.use_clamp = True
+    nt.links.new(inv.outputs[0], mul.inputs[0]); nt.links.new(pw.outputs[0], mul.inputs[1])
+    tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    nt.links.new(mul.outputs[0], mix.inputs['Fac'])
+    nt.links.new(tr.outputs[0], mix.inputs[1]); nt.links.new(em.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs['Surface'])
+    m.blend_method = 'BLEND' if hasattr(m, 'blend_method') else None
+    return m
+
+
+for oname, mname, cols, k in (
+        ('FlameOuter', 'FlameFX', [(1.0, 0.16, 0.03), (1.0, 0.38, 0.06), (1.0, 0.7, 0.25)], 3.2),
+        ('FlameInner', 'FlameCoreFX', [(1.0, 0.5, 0.1), (1.0, 0.8, 0.35), (1.0, 0.95, 0.75)], 6.0)):
+    o = bpy.data.objects.get(oname)
+    if o:
+        o.data.materials.clear()
+        o.data.materials.append(flame_fx(mname, cols, k))
+
+if want('hero'):   # space poster: Em riding the rocket toward Earth
+    show(space=True)
+    rocket_at((0, 0, 0), (0.0, 0.32, -0.42), 1.0)
+    pose(riding=True)
+    aim_camera((-0.75, -4.7, 1.0), (0.45, 0.0, -0.3), 34.0, -0.4, 1920, 1080)
+    render('space', 160)
+if want('steps'):
+    # stills for the story when 3D is off (one per chapter after the first)
+    show(desk=True)
+    # 2: in through the window, past the pinboard
+    desk_state(True, OPEN_LID, 'site0')
+    rocket_at((0.62, 0.3, 0.92), (0.0, 0.3, -2.1), 0.13)
+    pose(riding=True)
+    p, t, f, sh = CAMS['Room']
+    aim_camera(p, t, f - 4, 0.0, 1280, 800)
+    render('step-1', 128)
+    # 3: hovering beside the laptop, nose on the screen
+    center, normal = desk_state(True, OPEN_LID, 'site0')
+    side = Vector((0, 0, 1)).cross(normal).normalized()
+    hov = center + normal * 0.12 + side * 0.3 + Vector((0, 0, 0.04))
+    ROCKET.location, ROCKET.scale = hov, (0.13,) * 3
+    ROCKET.rotation_mode = 'QUATERNION'
+    ROCKET.rotation_quaternion = Vector((1, 0, 0)).rotation_difference((center - hov).normalized())
+    set_hidden(ROCKET, False)
+    set_hidden(EM_PARTS['Flame'], False)
+    set_hidden(EM_PARTS['FlameCore'], False)
+    pose(riding=True)
+    p, t, f, sh = CAMS['Desk']
+    aim_camera(p, t, f, 0.0, 1280, 800)
+    render('step-2', 128)
+    ROCKET.rotation_mode = 'XYZ'
+    # 4: the screen close up, showing the real site with Em on it
+    center, normal = desk_state(True, OPEN_LID, 'site')
+    set_hidden(ROCKET, True)
+    set_hidden(EM, True)
+    aim_camera(center + normal * 0.5 + Vector((0.1, 0, 0.05)), center, 34.0, 0.0, 1280, 800)
+    render('step-3', 128)
+    set_hidden(EM, False)
 
 log('done')
