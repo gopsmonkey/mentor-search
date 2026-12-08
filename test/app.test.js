@@ -65,14 +65,25 @@ test('registration validates input and creates an account', async () => {
     education_level: 'High School', password: 'Passw0rd!', confirm: 'Passw0rd!', agree: '1' });
   assert.equal(ok.location, '/welcome');
   assert.equal((await c.get('/welcome')).status, 200);
-  // New students are sent through the pick-3 onboarding before the dashboard
+  // New students go through the onboarding cutscene before the dashboard
   assert.equal((await c.get('/dashboard')).location, '/onboarding');
-  assert.equal((await c.get('/onboarding')).status, 200);
-  const few = await c.post('/onboarding', { fields: ['Technology', 'Healthcare'] });
+  const ob = await c.get('/onboarding');
+  assert.equal(ob.status, 200);
+  assert.match(ob.text, /What grade are you in/);
+  const few = await c.post('/onboarding', { grade: '11th grade', fields: ['Technology', 'Healthcare'] });
   assert.equal(few.location, '/onboarding');
-  const picked = await c.post('/onboarding', { fields: ['Technology', 'Engineering', 'Science & Research'], skills: ['robotics'] });
+  const noGrade = await c.post('/onboarding', { fields: ['Technology', 'Engineering', 'Science & Research'] });
+  assert.equal(noGrade.location, '/onboarding');
+  const picked = await c.post('/onboarding', { grade: '11th grade', fields: ['Technology', 'Engineering', 'Science & Research'], skills: ['robotics'],
+    major: 'Mechanical engineering', goals: ['internship', 'not-a-goal'], career_goals: 'Build robots for a living.', meet: 'video', times: ['weekends'], visibility: 'public' });
   assert.equal(picked.location, '/onboarding/match');
   assert.match((await c.get('/onboarding/match')).text, /Save a Mentor/);
+  // the answers land on the profile (unknown choices dropped)
+  const edit = await c.get('/profile/edit');
+  assert.match(edit.text, /value="Mechanical engineering"/);
+  assert.match(edit.text, /value="internship" checked/);
+  assert.doesNotMatch(edit.text, /not-a-goal/);
+  assert.match(edit.text, /<option selected>11th grade<\/option>/);
   const dash = await c.get('/dashboard');
   assert.equal(dash.status, 200);
   assert.match(dash.text, /Explore by/);
@@ -99,6 +110,18 @@ test('login rejects wrong passwords and blocks CSRF-less posts', async () => {
   });
   assert.equal(noCookie.status, 401);
   assert.match(await noCookie.text(), /Cookies are turned off/);
+});
+
+test('signing in replays the intro story, with a way to skip it', async () => {
+  const c = client();
+  const r = await c.login(demo('lucas'));
+  assert.equal(r.location, '/intro');
+  const intro = await c.get('/intro');
+  assert.equal(intro.status, 200);
+  assert.match(intro.text, /class="ed-leave" href="\/dashboard"/);
+  assert.match(intro.text, /Welcome back, Lucas/);
+  const admin = client();
+  assert.equal((await admin.login(demo('admin'))).location, '/admin');
 });
 
 test('role-based access control', async () => {
@@ -146,6 +169,15 @@ test('student flow: profile, recommendations, request, booking, chat, review, re
   const reqId = reqs.text.match(/\/requests\/(\d+)\/respond/)[1];
   await m.post(`/requests/${reqId}/respond`, { decision: 'accept' });
   assert.match((await m.get('/requests')).text, /pill-accepted/);
+
+  // A mentor saying yes is a big moment: the student gets a one-time celebration on the next page
+  const party = await s.get('/dashboard');
+  assert.match(party.text, /data-celebrate/);
+  assert.match(party.text, /Hannah said yes!/);
+  const celeId = party.text.match(/\/celebrations\/(\d+)\/seen/)[1];
+  const seen = await s.post(`/celebrations/${celeId}/seen`, { next: '//evil.example' });
+  assert.equal(seen.location, '/dashboard');
+  assert.doesNotMatch((await s.get('/dashboard')).text, /data-celebrate/);
 
   // Student books an open slot
   const book = await s.get(`/sessions/book/${hannahId}`);

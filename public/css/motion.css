@@ -1,0 +1,205 @@
+/* =====================================================================
+   Site-wide motion (public/js/motion.js).
+   The tilt, resize, shake and morph rules follow recipes from
+   Transitions.dev (https://transitions.dev), licensed for use in projects.
+   Tokens match the live tuning on transitions.dev.
+   ===================================================================== */
+:root {
+  /* Transitions.dev — 3D tilt */
+  --tilt-perspective: 1000px;
+  --tilt-return: 1000ms;
+  --tilt-return-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tilt-follow: 400ms;
+  --tilt-follow-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tilt-glare-opacity: 0.32;
+  --tilt-glare-fade: 300ms;
+  --tilt-glare-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Transitions.dev — Card resize */
+  --resize-dur: 300ms;
+  --resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Transitions.dev — Error state shake */
+  --shake-distance: 6px;
+  --shake-overshoot: 4px;
+  --shake-dur-a: 80ms;
+  --shake-dur-b: 60ms;
+  --shake-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --revert-hold: 3000ms;
+  --revert-dur: 280ms;
+  /* Transitions.dev — Dropdown menu morph */
+  --morph-open-dur: 350ms;
+  --morph-close-dur: 250ms;
+  --morph-ease: cubic-bezier(0.34, 1.25, 0.64, 1);
+  --morph-close-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --morph-r-closed: 40px;
+  --morph-r-open: 20px;
+  --morph-fade-dur: 200ms;
+  --morph-slide: 40px;
+  --morph-scale: 0.97;
+  --morph-blur: 2px;
+}
+
+/* ---------------------------------------------------------------- 3D tilt */
+.t-tilt-card {
+  transform:
+    perspective(var(--tilt-perspective))
+    rotateX(var(--tilt-rx, 0deg))
+    rotateY(var(--tilt-ry, 0deg))
+    translateY(var(--tilt-lift, 0px)) !important;
+  transform-style: preserve-3d;
+  transition: transform var(--tilt-return) var(--tilt-return-ease), box-shadow .35s var(--tilt-return-ease) !important;
+  will-change: transform;
+}
+.t-tilt-card.is-tilting {
+  --tilt-lift: -3px;
+  transition: transform var(--tilt-follow) var(--tilt-follow-ease), box-shadow .35s var(--tilt-follow-ease) !important;
+  box-shadow: 0 24px 48px rgba(14, 27, 61, .16);
+}
+.t-tilt-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(circle 95px at var(--tilt-gx, 50%) var(--tilt-gy, 50%),
+      rgba(255,255,255,0.48), rgba(255,255,255,0.06) 52%, rgba(255,255,255,0) 84%),
+    radial-gradient(circle 200px at var(--tilt-gx, 50%) var(--tilt-gy, 50%),
+      rgba(255,255,255,0.22), rgba(255,255,255,0.04) 58%, rgba(255,255,255,0) 78%),
+    radial-gradient(circle 360px at var(--tilt-gx, 50%) var(--tilt-gy, 50%),
+      rgba(255,255,255,0.10), rgba(255,255,255,0) 88%);
+  transition: opacity var(--tilt-glare-fade) var(--tilt-glare-ease);
+}
+.t-tilt-card.is-hover .t-tilt-glare { opacity: var(--tilt-glare-opacity); }
+@media (prefers-reduced-motion: reduce) {
+  .t-tilt-card { transform: none !important; transition: none !important; }
+}
+
+/* ---------------------------------------------------------------- Card resize */
+.t-resize {
+  transition:
+    width  var(--resize-dur) var(--resize-ease),
+    height var(--resize-dur) var(--resize-ease);
+}
+.t-resize.is-resizing { overflow: hidden; will-change: width, height; }
+@media (prefers-reduced-motion: reduce) {
+  .t-resize { transition: none !important; }
+}
+
+/* ---------------------------------------------------------------- Error state shake */
+.t-input { transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
+.t-input.is-error {
+  transition: border-color var(--revert-dur) ease-out, box-shadow var(--revert-dur) ease-out;
+  border-color: var(--danger, #B3261E) !important;
+  box-shadow: 0 0 0 3px rgba(179, 38, 30, .14);
+}
+.check.t-input.is-error, label.t-input.is-error { box-shadow: none; color: var(--danger, #B3261E); }
+.t-input-wrap { position: relative; }
+.t-error-msg {
+  display: block;
+  margin-top: 6px;
+  font-size: .8rem;
+  font-weight: 700;
+  color: var(--danger, #B3261E);
+  opacity: 0;
+  visibility: hidden;
+  max-height: 0;
+  transition:
+    opacity    var(--revert-dur) ease-out,
+    max-height var(--revert-dur) ease-out,
+    visibility 0s linear var(--revert-dur);
+}
+.t-input-wrap.is-error .t-error-msg {
+  opacity: 1;
+  visibility: visible;
+  max-height: 4em;
+  transition:
+    opacity    var(--revert-dur) ease-out,
+    max-height var(--revert-dur) ease-out,
+    visibility 0s linear 0s;
+}
+.t-shake.is-shaking, .t-input.is-shaking {
+  animation: t-input-shake calc(var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2) linear;
+}
+@keyframes t-input-shake {
+  0%      { transform: translateX(0);                                 animation-timing-function: var(--shake-ease); }
+  28.57%  { transform: translateX(var(--shake-distance));             animation-timing-function: var(--shake-ease); }
+  57.14%  { transform: translateX(calc(var(--shake-distance) * -1)); animation-timing-function: var(--shake-ease); }
+  78.57%  { transform: translateX(var(--shake-overshoot));            animation-timing-function: var(--shake-ease); }
+  100%    { transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-input, .t-shake { animation: none !important; transform: none !important; }
+}
+
+/* ---------------------------------------------------------------- Dropdown menu morph */
+.t-morph-surface {
+  position: fixed;
+  pointer-events: none;
+  box-sizing: border-box;
+  transition:
+    left var(--morph-close-dur) var(--morph-close-ease),
+    top var(--morph-close-dur) var(--morph-close-ease),
+    width var(--morph-close-dur) var(--morph-close-ease),
+    height var(--morph-close-dur) var(--morph-close-ease),
+    border-radius var(--morph-close-dur) var(--morph-close-ease),
+    opacity var(--morph-close-dur) var(--morph-close-ease);
+}
+.t-morph-surface.is-open {
+  transition:
+    left var(--morph-open-dur) var(--morph-ease),
+    top var(--morph-open-dur) var(--morph-ease),
+    width var(--morph-open-dur) var(--morph-ease),
+    height var(--morph-open-dur) var(--morph-ease),
+    border-radius var(--morph-open-dur) var(--morph-ease);
+}
+.t-morph-surface.is-closing { opacity: 0; }
+/* while morphing, the surface draws the menu's background; the menu's items cross-fade in */
+.t-morph-menu.is-morphing {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.t-morph-menu.is-morphing > * {
+  opacity: 0;
+  transform: translateY(calc(var(--morph-slide) * -0.3)) scale(var(--morph-scale));
+  filter: blur(var(--morph-blur));
+  transition:
+    opacity var(--morph-fade-dur) var(--morph-close-ease),
+    transform var(--morph-open-dur) var(--morph-close-ease),
+    filter var(--morph-fade-dur) var(--morph-close-ease);
+}
+.t-morph-menu.is-morphing.is-shown > * { opacity: 1; transform: none; filter: blur(0); transition-delay: 60ms; }
+.t-morph-menu.is-morphing.is-closing > * { transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .t-morph-surface, .t-morph-menu > * { transition: none !important; }
+}
+
+/* ---------------------------------------------------------------- light / dark toggle */
+.theme-toggle {
+  display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; flex: none;
+  border: 1px solid var(--line-strong); border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer;
+  transition: background .2s, border-color .2s, transform .2s;
+}
+.theme-toggle:hover { background: var(--ice); }
+.theme-toggle:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+/* over the space intro the header is clear, so the toggle goes white */
+body.home-3d .site-header:not(.is-solid) .theme-toggle { color: #fff; border-color: rgba(255, 255, 255, .32); }
+body.home-3d .site-header:not(.is-solid) .theme-toggle:hover { background: rgba(255, 255, 255, .12); }
+.theme-toggle:active { transform: scale(.94); }
+.theme-toggle svg { overflow: visible; }
+.theme-toggle .tt-sun, .theme-toggle .tt-moon { transform-origin: 12px 12px; transition: transform .5s var(--morph-ease), opacity .3s; }
+.theme-toggle .tt-moon { opacity: 0; transform: rotate(-60deg) scale(.4); }
+html[data-theme="dark"] .theme-toggle .tt-sun { opacity: 0; transform: rotate(90deg) scale(.4); }
+html[data-theme="dark"] .theme-toggle .tt-moon { opacity: 1; transform: none; }
+
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.theme-switching::view-transition-new(root) { animation: theme-reveal .55s cubic-bezier(.22, 1, .36, 1); }
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0)); }
+  to { clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 0)); }
+}
+@media (prefers-reduced-motion: reduce) { .theme-switching::view-transition-new(root) { animation: none; } }

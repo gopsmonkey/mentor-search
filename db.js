@@ -234,6 +234,23 @@ CREATE TABLE IF NOT EXISTS endorsements (
 
 CREATE INDEX IF NOT EXISTS idx_endorsements_endorsee ON endorsements(endorsee_id, skill);
 
+-- Big moments (a mentor said yes, a first session done) get a one-time
+-- full-screen celebration the next time the member opens a page.
+CREATE TABLE IF NOT EXISTS celebrations (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  body       TEXT NOT NULL DEFAULT '',
+  cta        TEXT,
+  href       TEXT,
+  other_name TEXT,
+  other_color TEXT,
+  seen_at    TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_celebrations_user ON celebrations(user_id, seen_at);
+
 CREATE INDEX IF NOT EXISTS idx_questions_feed ON questions(visibility, hidden, created_at);
 CREATE INDEX IF NOT EXISTS idx_answers_question ON answers(question_id, hidden);
 
@@ -254,6 +271,14 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'onboarde
 // the people they are actually working with (plus admins).
 if (!db.prepare("SELECT 1 FROM pragma_table_info('profiles') WHERE name = 'visibility'").get()) {
   db.exec("ALTER TABLE profiles ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public'");
+}
+// The onboarding cutscene asks students a little more: grade, what they want to
+// study or research, what they want from a mentor, and how and when they meet.
+// goal_tags and free_times are comma separated keys from lib/onboarding.js.
+for (const col of ['grade', 'major', 'goal_tags', 'meet_pref', 'free_times']) {
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('profiles') WHERE name = ?").get(col)) {
+    db.exec(`ALTER TABLE profiles ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`);
+  }
 }
 // Questions and answers became reportable after the first release. SQLite cannot
 // alter a CHECK constraint in place, so the table is rebuilt: copy the rows into

@@ -3,6 +3,7 @@ const router = require('express').Router();
 const { one, all, run } = require('../db');
 const { requireLogin, requireRole } = require('../lib/security');
 const svc = require('../lib/services');
+const ob = require('../lib/onboarding');
 
 // "Thank you for signing up!" interstitial, then on to onboarding.
 router.get('/welcome', requireLogin, (req, res) => {
@@ -10,27 +11,37 @@ router.get('/welcome', requireLogin, (req, res) => {
   res.render('welcome', { title: 'Welcome', next, bare: true });
 });
 
-// Step 1: pick 3 fields that interest you.
+// Step 1: the onboarding cutscene. 3D Em asks a few questions, one at a time:
+// grade, fields, what they want to study or research, goals, how and when they
+// like to meet, and a couple of extras. Without JavaScript it is one long form.
 router.get('/onboarding', requireRole('mentee'), (req, res) => {
   const counts = Object.fromEntries(all(`SELECT p.industry, COUNT(*) n FROM users u JOIN profiles p ON p.user_id = u.id
     WHERE u.role = 'mentor' AND u.status = 'active' GROUP BY p.industry`).map(r => [r.industry, r.n]));
   const skills = [...new Set(all(`SELECT p.interests FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.role = 'mentor'`)
     .flatMap(r => svc.tags(r.interests)))].sort();
-  res.render('onboarding/pick', { title: 'What sparks your curiosity?', INDUSTRIES: svc.INDUSTRIES, counts, skills, bare: true });
+  const profile = one('SELECT * FROM profiles WHERE user_id = ?', req.user.id) || {};
+  const user = one('SELECT email_notifications FROM users WHERE id = ?', req.user.id);
+  res.render('onboarding/cutscene', { title: 'Set up your launch plan', INDUSTRIES: svc.INDUSTRIES, counts, skills, OB: ob,
+    profile, emails: user.email_notifications, errors: [], bare: true });
 });
 
 router.post('/onboarding', requireRole('mentee'), (req, res) => {
-  const fields = [].concat(req.body.fields || []).filter(f => svc.INDUSTRIES.includes(f));
-  const skills = [].concat(req.body.skills || []).map(s => String(s).trim().toLowerCase().slice(0, 30)).filter(Boolean).slice(0, 8);
-  if (fields.length < 3) {
-    req.session.flash = { type: 'error', text: 'Pick at least 3 fields to continue.' };
+  const { data: d, errors } = ob.parse(req.body);
+  const flagged = svc.screenContent(`${d.major} ${d.goalText} ${d.school}`);
+  if (flagged.length) errors.push('Please keep contact details and personal info off your profile.');
+  if (errors.length) {
+    req.session.flash = { type: 'error', text: errors.join(' ') };
     return res.redirect('/onboarding');
   }
   const profile = one('SELECT interests FROM profiles WHERE user_id = ?', req.user.id) || {};
-  const merged = [...new Set([...svc.tags(profile.interests), ...fields.map(f => f.toLowerCase()), ...skills])].slice(0, 12);
-  run('UPDATE profiles SET industry = ?, interests = ? WHERE user_id = ?', fields[0], merged.join(', '), req.user.id);
-  run('UPDATE users SET onboarded = 1 WHERE id = ?', req.user.id);
-  req.session.onboardFields = fields;
+  const majorTag = d.major && d.major.length <= 30 ? [d.major.toLowerCase()] : [];
+  const merged = [...new Set([...svc.tags(profile.interests), ...d.fields.map(f => f.toLowerCase()), ...majorTag, ...d.skills])].slice(0, 12);
+  run(`UPDATE profiles SET industry = ?, interests = ?, grade = ?, education_level = ?, major = ?, goal_tags = ?, career_goals = ?,
+         meet_pref = ?, free_times = ?, school = ?, visibility = ? WHERE user_id = ?`,
+    d.fields[0], merged.join(', '), d.grade, d.grade === 'College' ? 'College' : 'High School', d.major, d.goals.join(','), d.goalText,
+    d.meet, d.times.join(','), d.school, d.visibility, req.user.id);
+  run('UPDATE users SET onboarded = 1, email_notifications = ? WHERE id = ?', d.emails, req.user.id);
+  req.session.onboardFields = d.fields;
   res.redirect('/onboarding/match');
 });
 

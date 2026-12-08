@@ -1,0 +1,145 @@
+<%#
+  Onboarding cutscene (students, right after sign-up). 3D Em rides the rocket on
+  the left (src/onboard/main.js) and reacts to each answer; the questions come one
+  at a time on the right (public/js/onboard.js). Without JavaScript every step
+  shows at once as a normal form, and Em is the 2D drawing.
+%>
+<%- include('../partials/header') %>
+<% const first = currentUser.name.split(' ')[0];
+   const csv = (s) => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
+   const myTags = csv(profile.interests);
+   const myGoals = csv(profile.goal_tags), myTimes = csv(profile.free_times);
+   const STEPS = ['hello', 'grade', 'fields', 'major', 'goals', 'meet', 'extras', 'launch']; %>
+<div class="obx" data-obx>
+  <div class="obx-stage">
+    <canvas class="obx-canvas" data-obx-canvas aria-hidden="true"></canvas>
+    <div class="obx-fallback" aria-hidden="true"><%- include('../partials/em', { size: 300, rocket: true, pose: 'wave' }) %></div>
+    <p class="obx-bubble" data-obx-bubble aria-live="polite">Hi <%= first %>! Ready for launch?</p>
+  </div>
+
+  <form class="obx-form" method="post" action="/onboarding" data-obx-form>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="obx-top">
+      <span class="obx-brand"><%- include('../partials/logo', { variant: 'color' }) %></span>
+      <ol class="obx-dots" aria-hidden="true"><% STEPS.slice(1).forEach(() => { %><li></li><% }) %></ol>
+    </div>
+    <% if (typeof flash !== 'undefined' && flash && flash.type === 'error') { %><p class="obx-error" role="alert"><%= flash.text %></p><% } %>
+
+    <section class="obx-step" data-step="hello" aria-labelledby="obx-hello">
+      <p class="obx-kicker">Mission briefing</p>
+      <h1 class="obx-q" id="obx-hello" tabindex="-1">Hi <%= first %>! I'm Em.</h1>
+      <p class="obx-sub">Six quick questions and I'll line up mentors who fit you. You can change any answer later in your profile.</p>
+    </section>
+
+    <section class="obx-step" data-step="grade" aria-labelledby="obx-grade">
+      <p class="obx-kicker">1 of 6 · About you</p>
+      <h2 class="obx-q" id="obx-grade" tabindex="-1">What grade are you in?</h2>
+      <fieldset class="obx-pills obx-pills-big">
+        <legend class="sr-only">Your grade</legend>
+        <% OB.GRADES.forEach(g => { %>
+          <label class="obx-pill"><input type="radio" name="grade" value="<%= g %>" <%= profile.grade === g ? 'checked' : '' %> required><span><%= g %></span></label>
+        <% }) %>
+      </fieldset>
+    </section>
+
+    <section class="obx-step" data-step="fields" aria-labelledby="obx-fields">
+      <p class="obx-kicker">2 of 6 · Interests</p>
+      <h2 class="obx-q" id="obx-fields" tabindex="-1">Which fields make you curious?</h2>
+      <p class="obx-sub">Pick at least 3. Mentors in these fields show up first.</p>
+      <fieldset class="ob-grid obx-tiles">
+        <legend class="sr-only">Choose at least 3 fields</legend>
+        <% INDUSTRIES.forEach(i => { const m = industryMeta(i); %>
+          <label class="ob-tile" style="background:<%= m.from %>;color:<%= m.ink %>">
+            <input type="checkbox" name="fields" value="<%= i %>" <%= myTags.includes(i.toLowerCase()) ? 'checked' : '' %>>
+            <span class="ob-check" aria-hidden="true"></span>
+            <span class="ob-emoji" aria-hidden="true"><%- icon(m.icon, 34) %></span>
+            <span class="ob-label"><%= i %><% if (counts[i]) { %><small><%= counts[i] %> mentor<%= counts[i] === 1 ? '' : 's' %></small><% } %></span>
+          </label>
+        <% }) %>
+      </fieldset>
+      <div class="ob-chips" data-chip-list></div>
+      <div class="ob-search">
+        <span aria-hidden="true">⌕</span>
+        <label class="sr-only" for="ob-skill">Add a skill or subject</label>
+        <input id="ob-skill" name="skills" list="skill-list" placeholder="Add a skill or subject (optional), like robotics" data-chip-input autocomplete="off">
+        <datalist id="skill-list"><% skills.forEach(s => { %><option value="<%= s %>"><% }) %></datalist>
+      </div>
+    </section>
+
+    <section class="obx-step" data-step="major" aria-labelledby="obx-major">
+      <p class="obx-kicker">3 of 6 · Your plans</p>
+      <h2 class="obx-q" id="obx-major" tabindex="-1">What do you want to study, <em>or research?</em></h2>
+      <p class="obx-sub">A major, a research topic, or just a hunch. Not sure yet is a fine answer.</p>
+      <label class="obx-field"><span class="sr-only">Intended major or research topic</span>
+        <input name="major" maxlength="80" value="<%= profile.major || '' %>" placeholder="e.g. Biology, or how sleep affects memory" autocomplete="off" data-obx-major></label>
+      <div class="obx-suggest" data-obx-suggest>
+        <% Object.entries(OB.MAJORS).forEach(([field, list]) => list.forEach(s => { %>
+          <button type="button" class="obx-chip" data-field="<%= field %>" data-fill="<%= s %>"><%= s %></button>
+        <% })) %>
+        <button type="button" class="obx-chip obx-chip-quiet" data-fill="" data-always>Not sure yet</button>
+      </div>
+    </section>
+
+    <section class="obx-step" data-step="goals" aria-labelledby="obx-goals">
+      <p class="obx-kicker">4 of 6 · Goals</p>
+      <h2 class="obx-q" id="obx-goals" tabindex="-1">What do you want from a mentor?</h2>
+      <p class="obx-sub">Pick any that fit.</p>
+      <fieldset class="obx-pills">
+        <legend class="sr-only">Your goals</legend>
+        <% Object.entries(OB.GOALS).forEach(([k, g]) => { %>
+          <label class="obx-pill"><input type="checkbox" name="goals" value="<%= k %>" <%= myGoals.includes(k) ? 'checked' : '' %>><span><%= g.label %></span></label>
+        <% }) %>
+      </fieldset>
+      <label class="obx-field obx-field-area">In your own words <span class="obx-opt">(optional)</span>
+        <textarea name="career_goals" rows="3" maxlength="800" placeholder="What are you hoping to figure out this year?"><%= profile.career_goals || '' %></textarea></label>
+    </section>
+
+    <section class="obx-step" data-step="meet" aria-labelledby="obx-meet">
+      <p class="obx-kicker">5 of 6 · Sessions</p>
+      <h2 class="obx-q" id="obx-meet" tabindex="-1">How do you like to meet?</h2>
+      <fieldset class="obx-cards">
+        <legend class="sr-only">Session format</legend>
+        <% [['video', 'video', 'Face to face, right in your browser'], ['chat', 'chat', 'Type at your own pace'], ['either', 'sparkle', 'Whatever the mentor prefers']].forEach(([k, ic, sub]) => { %>
+          <label class="obx-card"><input type="radio" name="meet" value="<%= k %>" <%= (profile.meet_pref || 'either') === k ? 'checked' : '' %>>
+            <span class="obx-card-ic" aria-hidden="true"><%- icon(ic, 22) %></span><strong><%= OB.MEET[k] %></strong><small><%= sub %></small></label>
+        <% }) %>
+      </fieldset>
+      <fieldset class="obx-pills">
+        <legend class="obx-legend">When are you usually free?</legend>
+        <% Object.entries(OB.TIMES).forEach(([k, label]) => { %>
+          <label class="obx-pill"><input type="checkbox" name="times" value="<%= k %>" <%= myTimes.includes(k) ? 'checked' : '' %>><span><%= label %></span></label>
+        <% }) %>
+      </fieldset>
+    </section>
+
+    <section class="obx-step" data-step="extras" aria-labelledby="obx-extras">
+      <p class="obx-kicker">6 of 6 · Extras</p>
+      <h2 class="obx-q" id="obx-extras" tabindex="-1">Last bit, then we launch.</h2>
+      <label class="obx-field">School <span class="obx-opt">(optional)</span>
+        <input name="school" maxlength="100" value="<%= profile.school || '' %>" placeholder="e.g. Lincoln High School" autocomplete="organization"></label>
+      <fieldset class="obx-cards obx-cards-2">
+        <legend class="obx-legend">Who can see your profile?</legend>
+        <label class="obx-card"><input type="radio" name="visibility" value="public" <%= profile.visibility !== 'connections' ? 'checked' : '' %>>
+          <span class="obx-card-ic" aria-hidden="true"><%- icon('globe', 20) %></span><strong>Any member</strong><small>Mentors can find you and reach out</small></label>
+        <label class="obx-card"><input type="radio" name="visibility" value="connections" <%= profile.visibility === 'connections' ? 'checked' : '' %>>
+          <span class="obx-card-ic" aria-hidden="true"><%- icon('lock', 20) %></span><strong>Only my mentors</strong><small>Hidden until you connect</small></label>
+      </fieldset>
+      <label class="obx-toggle"><input type="checkbox" name="email_notifications" value="1" <%= emails ? 'checked' : '' %>><span aria-hidden="true"></span>Email me when a mentor replies</label>
+    </section>
+
+    <section class="obx-step" data-step="launch" aria-labelledby="obx-launch">
+      <p class="obx-kicker">All systems go</p>
+      <h2 class="obx-q" id="obx-launch" tabindex="-1">Your launch plan</h2>
+      <dl class="obx-plan" data-obx-plan></dl>
+      <button class="obx-go" type="submit" data-obx-launch><%- icon('rocket', 20) %> Launch and find my mentors</button>
+    </section>
+
+    <div class="obx-nav" data-obx-nav hidden>
+      <button type="button" class="obx-back" data-obx-back><%- icon('back', 18) %> Back</button>
+      <button type="button" class="obx-next" data-obx-next>Let's go</button>
+    </div>
+  </form>
+</div>
+<script src="/js/onboard.js" defer></script>
+<script src="/js/onboard3d.js" defer></script>
+<%- include('../partials/footer') %>

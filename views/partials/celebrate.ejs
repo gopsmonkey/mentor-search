@@ -1,0 +1,30 @@
+<%#
+  Full-screen celebration for the big moments (a mentor said yes, a first session
+  done). 2D Em cheers, the other person's avatar comes in for a high five, and
+  confetti falls (public/js/celebrate.js). Works without JavaScript: the buttons
+  are a normal form that marks it seen and goes on.
+%>
+<% const c = celebration; %>
+<div class="cele" data-celebrate role="dialog" aria-modal="true" aria-labelledby="cele-title" aria-describedby="cele-body">
+  <div class="cele-burst" aria-hidden="true"></div>
+  <canvas class="cele-confetti" aria-hidden="true"></canvas>
+  <div class="cele-card">
+    <div class="cele-stage" aria-hidden="true">
+      <span class="cele-shadow"></span>
+      <%- include('em', { size: 210, pose: 'cheer', cls: 'cele-em' }) %>
+      <% if (c.other_name) { %>
+        <span class="cele-avatar" style="--c:<%= c.other_color || '#2C6CB0' %>"><%= initials(c.other_name) %></span>
+        <span class="cele-spark"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      <% } %>
+    </div>
+    <p class="cele-kicker"><%= c.kind === 'accepted' ? 'New mentor' : 'Milestone' %></p>
+    <h2 class="cele-title" id="cele-title"><%= c.title %></h2>
+    <p class="cele-body" id="cele-body"><%= c.body %></p>
+    <form method="post" action="/celebrations/<%= c.id %>/seen" class="cele-actions" data-cele-form>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <% if (c.href) { %><button class="cele-btn" type="submit" name="next" value="<%= c.href %>"><%= c.cta || 'Continue' %></button><% } %>
+      <button class="cele-btn cele-btn-ghost" type="submit" name="next" value="<%= path %>" data-cele-stay>Keep exploring</button>
+    </form>
+  </div>
+</div>
+<script src="/js/celebrate.js" defer></script>

@@ -1,0 +1,176 @@
+{
+ "viewport": [
+  1280,
+  711
+ ],
+ "scale": 0.9,
+ "pages": [
+  {
+   "id": "dash",
+   "url": "/dashboard",
+   "scrollY": 0,
+   "targets": {
+    "find": [
+     12,
+     190,
+     200,
+     40
+    ]
+   }
+  },
+  {
+   "id": "mentors",
+   "url": "/mentors",
+   "scrollY": 0,
+   "scroll": [
+    0,
+    422
+   ],
+   "targets": {
+    "card": [
+     256,
+     572,
+     307,
+     167
+    ]
+   },
+   "fixed": [
+    [
+     0,
+     0,
+     1280,
+     80
+    ],
+    [
+     0,
+     80,
+     224,
+     631
+    ]
+   ]
+  },
+  {
+   "id": "profile",
+   "url": "/users/12",
+   "scrollY": 0,
+   "targets": {
+    "request": [
+     352,
+     520,
+     172,
+     33
+    ]
+   }
+  },
+  {
+   "id": "request",
+   "url": "/users/12",
+   "scrollY": 418,
+   "targets": {
+    "field": [
+     392,
+     727,
+     560,
+     129
+    ],
+    "send": [
+     392,
+     870,
+     137,
+     43
+    ]
+   },
+   "type": {
+    "x": 405,
+    "y": 749,
+    "size": 14,
+    "weight": "400",
+    "color": "rgb(30, 32, 38)",
+    "box": [
+     392,
+     727,
+     560,
+     129
+    ],
+    "text": "Hi Naomi! I’m pre-med and curious about pediatric nursing."
+   }
+  },
+  {
+   "id": "sent",
+   "url": "/users/12",
+   "scrollY": 0,
+   "targets": {
+    "sessions": [
+     12,
+     278,
+     200,
+     40
+    ]
+   }
+  },
+  {
+   "id": "sessions",
+   "url": "/sessions",
+   "scrollY": 0,
+   "targets": {
+    "open": [
+     422,
+     418,
+     218,
+     18
+    ]
+   }
+  },
+  {
+   "id": "session",
+   "url": "/sessions/7",
+   "scrollY": 0,
+   "targets": {
+    "chat": [
+     469,
+     339,
+     202,
+     50
+    ]
+   }
+  },
+  {
+   "id": "chat",
+   "url": "/sessions/7",
+   "scrollY": 572,
+   "targets": {
+    "field": [
+     248,
+     1125,
+     925,
+     45
+    ],
+    "send": [
+     1181,
+     1125,
+     75,
+     45
+    ]
+   },
+   "type": {
+    "x": 261,
+    "y": 1147,
+    "size": 14,
+    "weight": "400",
+    "color": "rgb(30, 32, 38)",
+    "box": [
+     248,
+     1125,
+     925,
+     45
+    ],
+    "text": "That helps a lot, thank you! See you Thursday."
+   }
+  },
+  {
+   "id": "chat-sent",
+   "url": "/sessions/7",
+   "scrollY": 572
+  }
+ ]
+}

@@ -21,7 +21,7 @@
       <% if (isMentor) { %>
         <label>Years of experience<input type="number" name="years_experience" min="0" max="60" value="<%= profile.years_experience || 0 %>"></label>
       <% } else { %>
-        <label>Education level<select name="education_level"><% ['High School','College'].forEach(l => { %><option <%= profile.education_level === l ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+        <label>Grade<select name="grade"><option value="">Choose…</option><% OB.GRADES.forEach(g => { %><option <%= profile.grade === g ? 'selected' : '' %>><%= g %></option><% }) %></select></label>
       <% } %>
     </div>
     <% if (isMentor) { %>
@@ -34,7 +34,18 @@
     <label><%= isMentor ? 'Topics you can help with' : 'Academic interests' %> <span class="muted small">(comma-separated, used for matching)</span>
       <input name="interests" value="<%= profile.interests || '' %>" placeholder="e.g. computer science, robotics, internships"></label>
     <% if (!isMentor) { %>
+<% const csv = (v) => String(v || '').split(',').map(x => x.trim()); const myGoals = csv(profile.goal_tags), myTimes = csv(profile.free_times); %>
+      <label>Intended major or research topic<input type="text" name="major" value="<%= profile.major || '' %>" maxlength="80" placeholder="e.g. Biology, or how sleep affects memory"></label>
+      <fieldset class="check-group"><legend>Looking for help with</legend>
+        <% Object.entries(OB.GOALS).forEach(([k, g]) => { %><label class="check"><input type="checkbox" name="goals" value="<%= k %>" <%= myGoals.includes(k) ? 'checked' : '' %>> <%= g.label %></label><% }) %>
+      </fieldset>
       <label>Career goals<textarea name="career_goals" rows="3" maxlength="800" placeholder="What do you hope to do, and what help do you need?"><%= profile.career_goals || '' %></textarea></label>
+      <div class="form-row">
+        <label>Likes to meet by<select name="meet_pref"><% Object.entries(OB.MEET).forEach(([k, l]) => { %><option value="<%= k %>" <%= (profile.meet_pref || 'either') === k ? 'selected' : '' %>><%= l %></option><% }) %></select></label>
+        <fieldset class="check-group"><legend>Usually free</legend>
+          <% Object.entries(OB.TIMES).forEach(([k, l]) => { %><label class="check"><input type="checkbox" name="times" value="<%= k %>" <%= myTimes.includes(k) ? 'checked' : '' %>> <%= l %></label><% }) %>
+        </fieldset>
+      </div>
     <% } else { %>
       <div class="form-row">
         <label>Maximum active mentees<input type="number" name="max_mentees" min="1" max="20" value="<%= profile.max_mentees || 5 %>"></label>

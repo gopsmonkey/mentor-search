@@ -88,6 +88,13 @@ router.post('/requests/:id/respond', requireRole('mentor'), (req, res) => {
     ? `${req.user.name} accepted your mentorship request! You can now book a session.`
     : `${req.user.name} isn't able to take on new mentees right now. Try one of your recommended mentors.`,
     accept ? `/sessions/book/${req.user.id}` : '/mentors', accept ? 'Your mentorship request was accepted' : 'Update on your mentorship request');
+  if (accept) {
+    const first = req.user.name.split(' ')[0];
+    svc.celebrate(r.mentee_id, 'accepted', {
+      title: `${first} said yes!`, body: `${req.user.name} is your mentor now. Book your first session while it's fresh.`,
+      cta: 'Book a session', href: `/sessions/book/${req.user.id}`, other: { name: req.user.name, avatar_color: req.user.avatar_color },
+    });
+  }
   req.session.flash = { type: 'success', text: accept ? `You are now mentoring ${r.mentee_name}.` : 'Request declined.' };
   res.redirect('/requests');
 });

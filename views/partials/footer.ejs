@@ -18,6 +18,7 @@
 </footer>
 <% } %>
 <% if (!currentUser && (typeof bare === 'undefined' || !bare)) { %><%- include('signup-modal') %><% } %>
-<% if (typeof bare === 'undefined' || !bare) { %><%- include('em-dock') %><% } %>
+<% if (typeof bare === 'undefined' || !bare || (typeof dock !== 'undefined' && dock)) { %><%- include('em-dock') %><% } %>
+<% if (typeof celebration !== 'undefined' && celebration && !isBareF) { %><%- include('celebrate') %><% } %>
 </body>
 </html>

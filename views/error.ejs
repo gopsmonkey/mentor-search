@@ -1,5 +1,6 @@
 <%- include('partials/header') %>
-<section class="container narrow center pad-xl">
+<section class="container narrow center pad-xl error-page">
+  <div class="error-art" data-depth="14"><%- include('partials/em', { size: 340, rocket: true, pose: 'think' }) %></div>
   <h1><%= title %></h1>
   <p class="lead"><%= message %></p>
   <p><a class="btn" href="<%= currentUser ? '/dashboard' : '/' %>">Go home</a></p>

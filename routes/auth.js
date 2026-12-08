@@ -80,7 +80,8 @@ router.post('/login', (req, res) => {
   // New session id on login prevents session fixation.
   req.session.regenerate(() => {
     req.session.userId = user.id;
-    res.redirect(returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : (user.role === 'admin' ? '/admin' : '/dashboard'));
+    // Members replay the intro story (with a skip button) unless they were headed somewhere.
+    res.redirect(returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : (user.role === 'admin' ? '/admin' : '/intro'));
   });
 });
 

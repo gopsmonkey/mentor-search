@@ -38,7 +38,8 @@ app.use((req, res, next) => {
     // Served over HTTPS in production, so tell browsers never to try plain HTTP
     // for this host again. Omitted locally, where there is no certificate.
     ...(PRODUCTION ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; frame-ancestors 'none'; form-action 'self'",
+    // blob: lets three.js unpack the textures embedded in the 3D models (same-origin blobs only)
+    'Content-Security-Policy': "default-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; frame-ancestors 'none'; form-action 'self'",
   });
   next();
 });
@@ -75,6 +76,16 @@ app.use((req, res, next) => {
   }
   next();
 });
+// A waiting celebration (a mentor said yes, a first session done) shows once, on
+// the next full page the member opens. See views/partials/celebrate.ejs.
+app.use((req, res, next) => {
+  res.locals.celebration = null;
+  if (req.user && req.method === 'GET' && !req.path.endsWith('.json')) {
+    res.locals.celebration = require('./db').one(
+      'SELECT * FROM celebrations WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1', req.user.id) || null;
+  }
+  next();
+});
 app.locals.initials = (name) => String(name || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
 // Parse stored local timestamps ("YYYY-MM-DD" or "YYYY-MM-DD HH:MM[:SS]") as local time, not UTC.
 const parseLocal = (s) => new Date(s.length === 10 ? `${s}T00:00` : s.replace(' ', 'T'));
@@ -95,11 +106,14 @@ app.locals.fmtTime = (hhmm) => {
 app.locals.stars = (n) => '★'.repeat(Math.round(n || 0)) + '☆'.repeat(5 - Math.round(n || 0));
 app.locals.industryMeta = require('./lib/services').industryMeta;
 app.locals.INDUSTRY_LIST = require('./lib/services').INDUSTRIES;
+app.locals.OB = require('./lib/onboarding');   // onboarding choices, shown on profiles
 app.locals.tagList = (s) => String(s || '').split(',').map(t => t.trim()).filter(Boolean);
-// Field artwork: original 3D renders made in Blender (tools/blender/build_scene.py).
-const ART = new Set(require('fs').readdirSync(path.join(__dirname, 'public/img/3d')).filter(f => f.startsWith('icon-')).map(f => f.slice(5, -5)));
+// Field photos: openly licensed stock photos (credits in lib/photo-credits.json).
+const STOCK = new Set(require('fs').readdirSync(path.join(__dirname, 'public/img/stock')).filter(f => f.endsWith('.webp')).map(f => f.slice(0, -5)));
 app.locals.icon = require('./lib/icons').icon;
-app.locals.photoFor = (slug) => (ART.has(slug) ? `/img/3d/icon-${slug}.webp` : null);
+app.locals.emSvg = require('./lib/em-svg').emSvg;
+app.locals.photoFor = (slug) => (STOCK.has(slug) ? `/img/stock/${slug}.webp` : null);
+app.locals.PHOTO_CREDITS = (() => { try { return require('./lib/photo-credits.json'); } catch (e) { return {}; } })();
 
 app.use(require('./routes/assistant'));
 app.use(require('./routes/auth'));

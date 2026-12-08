@@ -9,7 +9,9 @@
     "dev": "node --watch server.js",
     "reset": "rm -f data/mentorshipmatch.db* && node seed.js",
     "test": "node --test test/*.test.js",
-    "build:3d": "esbuild src/home3d/main.js --bundle --minify --format=iife --target=es2020 --legal-comments=eof --outfile=public/js/home3d.js"
+    "build:dark": "node tools/build-dark-css.js",
+    "build:3d": "esbuild src/home3d/main.js --bundle --minify --format=iife --target=es2020 --legal-comments=eof --outfile=public/js/home3d.js && esbuild src/onboard/main.js --bundle --minify --format=iife --target=es2020 --legal-comments=eof --outfile=public/js/onboard3d.js",
+    "build:screen": "node tools/capture-screen.js"
   },
   "engines": {
     "node": ">=24"

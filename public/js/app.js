@@ -1,6 +1,8 @@
 // Progressive enhancements. The site works without JavaScript; this adds
 // confirm dialogs, mobile nav, booking slot picking, demo login fill, and live chat.
 document.addEventListener('DOMContentLoaded', () => {
+  // Menus close with the morph animation from motion.js when it's loaded.
+  const closeMenu = (d) => (window.MM && window.MM.closeMenu ? window.MM.closeMenu(d) : d.removeAttribute('open'));
   // Confirmation for destructive actions
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-confirm]');
@@ -24,7 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Close account menu when clicking elsewhere
   document.addEventListener('click', (e) => {
-    document.querySelectorAll('details.user-menu[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+    document.querySelectorAll('details.user-menu[open]').forEach(d => { if (!d.contains(e.target)) closeMenu(d); });
   });
 
   // Demo account quick-fill on login page
@@ -125,10 +127,10 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     document.querySelectorAll('.modal:not([hidden])').forEach(closeModal);
-    document.querySelectorAll('details.browse[open], details.user-menu[open]').forEach(d => d.removeAttribute('open'));
+    document.querySelectorAll('details.browse[open], details.user-menu[open]').forEach(d => closeMenu(d));
   });
   document.addEventListener('click', (e) => {
-    document.querySelectorAll('details.browse[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+    document.querySelectorAll('details.browse[open]').forEach(d => { if (!d.contains(e.target)) closeMenu(d); });
   });
 
   // Field marquee pause/play
@@ -156,35 +158,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const check = () => box.querySelectorAll('[data-rule]').forEach(li => li.classList.toggle('ok', rules[li.dataset.rule](input.value)));
     input.addEventListener('input', check); check();
   });
-
-  // Onboarding: pick at least N fields, add skill chips
-  const pick = document.querySelector('[data-pick-form]');
-  if (pick) {
-    const min = Number(pick.dataset.min || 3);
-    const submit = pick.querySelector('[data-pick-submit]');
-    const sync = () => {
-      const n = pick.querySelectorAll('input[name="fields"]:checked').length;
-      submit.disabled = n < min;
-      submit.textContent = n < min ? `Pick ${min - n} More to Continue` : 'Continue';
-    };
-    pick.addEventListener('change', sync); sync();
-    const list = pick.querySelector('[data-chip-list]');
-    const input = pick.querySelector('[data-chip-input]');
-    const addChip = (val) => {
-      val = val.trim().toLowerCase().slice(0, 40);
-      if (!val || [...list.querySelectorAll('input')].some(i => i.value === val) || list.children.length >= 10) return;
-      const chip = document.createElement('span'); chip.className = 'ob-chip';
-      const hidden = document.createElement('input'); hidden.type = 'hidden'; hidden.name = 'skills'; hidden.value = val;
-      const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Remove ' + val);
-      x.addEventListener('click', () => chip.remove());
-      chip.append(document.createTextNode(val), hidden, x);
-      list.append(chip);
-    };
-    if (input) {
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addChip(input.value); input.value = ''; } });
-      input.addEventListener('change', () => { if (input.value) { addChip(input.value); input.value = ''; } });
-    }
-  }
 
   // Onboarding match: brief "matching" loader
   const loader = document.querySelector('[data-match-loader]');
@@ -272,7 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (backdrop) backdrop.addEventListener('click', () => setOpen(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
     document.addEventListener('click', (e) => {
-      document.querySelectorAll('details.user-menu.up[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+      document.querySelectorAll('details.user-menu.up[open]').forEach(d => { if (!d.contains(e.target)) closeMenu(d); });
     });
   }
 
@@ -319,7 +292,12 @@ document.addEventListener('DOMContentLoaded', () => {
 (() => {
   const header = document.querySelector('body.home-3d .site-header');
   if (!header) return;
-  const update = () => header.classList.toggle('is-solid', window.scrollY > 40);
+  const update = () => {
+    // inside the 3D intro, home3d.js decides (clear over space, frosted over the room)
+    const intro = document.querySelector('.h3d-live');
+    if (intro && window.scrollY < intro.offsetTop + intro.offsetHeight - window.innerHeight - 2) return;
+    header.classList.toggle('is-solid', window.scrollY > 40);
+  };
   update();
   window.addEventListener('scroll', update, { passive: true });
 })();

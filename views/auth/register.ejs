@@ -1,5 +1,6 @@
 <%- include('../partials/header') %>
 <section class="auth-stage">
+  <div class="auth-art auth-art-wave" data-depth="18"><%- include('../partials/em', { size: 260, pose: 'wave' }) %></div>
   <div class="auth-card2 wide">
     <span class="auth-logo"><%- include('../partials/logo', { variant: 'color' }) %></span>
     <h1>Welcome</h1>
@@ -12,7 +13,7 @@
         <label><input type="radio" name="role" value="mentee" <%= form.role !== 'mentor' ? 'checked' : '' %>><span><%- icon('graduate', 18) %> I'm a Student</span></label>
         <label><input type="radio" name="role" value="mentor" <%= form.role === 'mentor' ? 'checked' : '' %>><span><%- icon('briefcase', 18) %> I'm a Mentor</span></label>
       </fieldset>
-      <div class="float"><input id="r-name" name="name" value="<%= form.name || '' %>" required maxlength="60" autocomplete="name" placeholder=" "><label for="r-name">Full name*</label></div>
+      <div class="float"><input id="r-name" type="text" name="name" value="<%= form.name || '' %>" required maxlength="60" autocomplete="name" placeholder=" "><label for="r-name">Full name*</label></div>
       <div class="float"><input id="r-email" type="email" name="email" value="<%= form.email || '' %>" required autocomplete="email" placeholder=" "><label for="r-email">Email address*</label></div>
       <div class="two">
         <div class="float select"><select id="r-ind" name="industry"><option value="">Choose…</option><% INDUSTRIES.forEach(i => { %><option <%= form.industry === i ? 'selected' : '' %>><%= i %></option><% }) %></select><label for="r-ind">Field</label></div>

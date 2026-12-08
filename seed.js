@@ -206,6 +206,11 @@ function seed() {
       'Technology', 'private');
     answer(q3, M.Priya, 'It is normal, and the people who look certain usually are not. I changed direction twice before my first job and once after. Changing your mind every month is what exploring looks like from the inside. Pick something to go deep on for one semester, then judge.', true);
 
+    // One celebration waiting for Maya, so the demo shows the full-screen moment
+    // the first time she opens a page: Marcus accepted her request.
+    run(`INSERT INTO celebrations (user_id, kind, title, body, cta, href, other_name, other_color)
+         VALUES (?, 'accepted', 'Marcus said yes!', 'Marcus Bell is your mentor now. Book your first session while it''s fresh.',
+                 'Book a session', ?, 'Marcus Bell', (SELECT avatar_color FROM profiles WHERE user_id = ?))`, S.Maya, `/sessions/book/${M.Marcus}`, M.Marcus);
     run(`INSERT INTO audit_log (admin_id, action, details) VALUES (?, 'System', 'Database seeded with demo data')`, adminId);
   });
   return true;
