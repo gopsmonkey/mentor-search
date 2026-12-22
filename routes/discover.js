@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { one, all, run } = require('../db');
 const { requireLogin, requireRole } = require('../lib/security');
+const moments = require('../lib/moments');
 const svc = require('../lib/services');
 const ob = require('../lib/onboarding');
 
@@ -11,8 +12,8 @@ router.get('/welcome', requireLogin, (req, res) => {
   res.render('welcome', { title: 'Welcome', next, bare: true });
 });
 
-// Step 1: the onboarding cutscene. 3D Em asks a few questions, one at a time:
-// grade, fields, what they want to study or research, goals, how and when they
+// Step 1: the onboarding cutscene. Em asks a few questions, one at a time
+// (grade already came from sign-up): fields, what they want to study or research, goals, how and when they
 // like to meet, and a couple of extras. Without JavaScript it is one long form.
 router.get('/onboarding', requireRole('mentee'), (req, res) => {
   const counts = Object.fromEntries(all(`SELECT p.industry, COUNT(*) n FROM users u JOIN profiles p ON p.user_id = u.id
@@ -36,12 +37,15 @@ router.post('/onboarding', requireRole('mentee'), (req, res) => {
   const profile = one('SELECT interests FROM profiles WHERE user_id = ?', req.user.id) || {};
   const majorTag = d.major && d.major.length <= 30 ? [d.major.toLowerCase()] : [];
   const merged = [...new Set([...svc.tags(profile.interests), ...d.fields.map(f => f.toLowerCase()), ...majorTag, ...d.skills])].slice(0, 12);
-  run(`UPDATE profiles SET industry = ?, interests = ?, grade = ?, education_level = ?, major = ?, goal_tags = ?, career_goals = ?,
+  run(`UPDATE profiles SET industry = ?, interests = ?, major = ?, goal_tags = ?, career_goals = ?,
          meet_pref = ?, free_times = ?, school = ?, visibility = ? WHERE user_id = ?`,
-    d.fields[0], merged.join(', '), d.grade, d.grade === 'College' ? 'College' : 'High School', d.major, d.goals.join(','), d.goalText,
+    d.fields[0], merged.join(', '), d.major, d.goals.join(','), d.goalText,
     d.meet, d.times.join(','), d.school, d.visibility, req.user.id);
   run('UPDATE users SET onboarded = 1, email_notifications = ? WHERE id = ?', d.emails, req.user.id);
   req.session.onboardFields = d.fields;
+  // shown on the first full page after the match screen
+  moments.set(req, { word: 'Ready!', say: "Let's go!", title: `You're all set, ${moments.first(req.user.name)}!`,
+    body: 'Your matches are tuned to your answers. Send a request when someone feels right.', cta: 'Find mentors', href: '/mentors' });
   res.redirect('/onboarding/match');
 });
 

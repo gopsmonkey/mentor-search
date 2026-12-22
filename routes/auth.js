@@ -3,12 +3,13 @@ const router = require('express').Router();
 const { one, run, transaction } = require('../db');
 const sec = require('../lib/security');
 const { notify, INDUSTRIES } = require('../lib/services');
+const { GRADES } = require('../lib/onboarding');
 
-const COLORS = ['#1E4FD8', '#0E2A78', '#3A63DD', '#2B2E36', '#1741B8', '#5B6170', '#4A72E8', '#163FB5'];
+const { AVATAR_COLORS: COLORS } = require('../db');
 
 router.get('/register', (req, res) => {
   if (req.user) return res.redirect('/dashboard');
-  res.render('auth/register', { title: 'Create account', form: { role: req.query.role || 'mentee', email: String(req.query.email || '').slice(0, 120) }, errors: [], INDUSTRIES });
+  res.render('auth/register', { title: 'Create account', form: { role: req.query.role || 'mentee', email: String(req.query.email || '').slice(0, 120) }, errors: [], INDUSTRIES, GRADES });
 });
 
 router.post('/register', (req, res) => {
@@ -17,7 +18,7 @@ router.post('/register', (req, res) => {
     email: (req.body.email || '').trim().toLowerCase(),
     role: req.body.role,
     industry: req.body.industry || '',
-    education_level: req.body.education_level || '',
+    grade: GRADES.includes(req.body.grade) ? req.body.grade : '',   // students only; onboarding doesn't ask again
     agree: req.body.agree,
   };
   const errors = [];
@@ -25,18 +26,20 @@ router.post('/register', (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errors.push('Enter a valid email address.');
   if (!['mentee', 'mentor'].includes(form.role)) errors.push('Choose whether you are joining as a student or a mentor.');
   if (form.industry && !INDUSTRIES.includes(form.industry)) errors.push('Choose a field from the list.');
+  if (form.role === 'mentee' && !form.grade) errors.push('Choose your year in school.');
   const pwProblems = sec.passwordProblems(req.body.password);
   if (pwProblems.length) errors.push(`Password needs ${pwProblems.join(', ')}.`);
   if (req.body.password !== req.body.confirm) errors.push('Passwords do not match.');
   if (!form.agree) errors.push('You must agree to the Community Guidelines.');
   if (!errors.length && one('SELECT id FROM users WHERE email = ?', form.email)) errors.push('An account with that email already exists.');
-  if (errors.length) return res.status(400).render('auth/register', { title: 'Create account', form, errors, INDUSTRIES });
+  if (errors.length) return res.status(400).render('auth/register', { title: 'Create account', form, errors, INDUSTRIES, GRADES });
 
   const id = transaction(() => {
     const uid = Number(run('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
       form.name, form.email, sec.hashPassword(req.body.password), form.role).lastInsertRowid);
-    run(`INSERT INTO profiles (user_id, industry, education_level, avatar_color) VALUES (?, ?, ?, ?)`,
-      uid, form.industry, form.role === 'mentor' ? 'Professional' : form.education_level,
+    const mentor = form.role === 'mentor';
+    run(`INSERT INTO profiles (user_id, industry, education_level, grade, avatar_color) VALUES (?, ?, ?, ?, ?)`,
+      uid, form.industry, mentor ? 'Professional' : (form.grade === 'College' ? 'College' : 'High School'), mentor ? '' : form.grade,
       COLORS[uid % COLORS.length]);
     return uid;
   });

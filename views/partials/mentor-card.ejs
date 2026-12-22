@@ -1,9 +1,10 @@
 <% const meta = industryMeta(m.industry); const tags = tagList(m.interests); const top = m.avg_rating >= 4.8 && m.review_count >= 2; %>
+<%# the banner is the field's own colour with its icon; the dot pattern shifts per mentor so a row of cards isn't a row of twins %>
 <article class="mcard" data-industry="<%= m.industry %>">
-  <a class="mcard-thumb" href="/users/<%= m.id %>" style="background:<%= meta.from %>;color:<%= meta.ink %>" tabindex="-1" aria-hidden="true">
+  <a class="mcard-thumb mcard-art" href="/users/<%= m.id %>" style="background-color:<%= meta.from %>;color:<%= meta.ink %>;--pat:<%= (m.id * 37) % 100 %>%" tabindex="-1" aria-hidden="true">
     <% if (top) { %><span class="staff-pick">Top Mentor<i>.</i></span><% } %>
     <% if (typeof m.score !== 'undefined') { %><span class="match-chip"><%= m.score %>% match</span><% } %>
-    <% const mph = photoFor(meta.slug); if (mph) { %><img class="mcard-photo" src="<%= mph %>" alt="" loading="lazy"><% } else { %><span class="mcard-emoji"><%- icon(meta.icon, 46) %></span><% } %>
+    <span class="mcard-emoji"><%- icon(meta.icon, 64) %></span>
     <span class="mcard-face" style="background:<%= m.avatar_color %>"><%= initials(m.name) %></span>
   </a>
   <div class="mcard-body">

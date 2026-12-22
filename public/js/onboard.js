@@ -1,6 +1,8 @@
 // Onboarding cutscene: one question at a time, Em's lines in the bubble, and
-// events the 3D scene reacts to (src/onboard/main.js):
-//   ob:step {index, name}  ob:pick {name}  ob:launch
+// 2D Em reacting on the left (classes on the root, styled in style.css):
+//   is-step    a loop-the-loop into the next question
+//   is-cheer   arms up and a hop for each pick
+//   is-launching  the rocket blasts off before the form submits
 // Without this script the page is one normal form.
 (() => {
   const root = document.querySelector('[data-obx]');
@@ -17,7 +19,14 @@
   root.classList.add('is-live');
   nav.hidden = false;
 
-  const emit = (type, detail = {}) => document.dispatchEvent(new CustomEvent('ob:' + type, { detail }));
+  // Em's reactions: restart the CSS animation each time
+  const timers = {};
+  function act(cls, ms) {
+    if (reduce) return;
+    root.classList.remove(cls); void root.offsetWidth; root.classList.add(cls);
+    clearTimeout(timers[cls]); timers[cls] = setTimeout(() => root.classList.remove(cls), ms);
+  }
+  const emit = (type) => { if (type === 'step') act('is-step', 1000); if (type === 'pick') act('is-cheer', 900); };
   const $$ = (sel) => [...form.querySelectorAll(sel)];
   const checked = (name) => $$(`input[name="${name}"]:checked`);
   const labelOf = (input) => input.closest('label').querySelector('span:not([class]), .ob-label, strong').firstChild.textContent.trim();
@@ -31,7 +40,6 @@
   // what Em says when each step opens
   const LINES = {
     hello: `Hi ${first}! Ready for launch?`,
-    grade: 'First things first. What grade?',
     fields: 'Pick a few. I’ll match you to people in them.',
     major: 'Big dreams welcome. Hunches too.',
     goals: 'What should a mentor help with?',
@@ -44,7 +52,6 @@
   // ---------------------------------------------------------------- moving between steps
   let at = 0;
   function need(name) {     // why the Next button is off, or '' when the step is done
-    if (name === 'grade' && !checked('grade').length) return 'Pick your grade';
     if (name === 'fields') { const n = checked('fields').length; if (n < 3) return `Pick ${3 - n} more`; }
     return '';
   }
@@ -70,7 +77,7 @@
     if (focus) steps[k].querySelector('.obx-q').focus({ preventScroll: true });
     // phones: back to the top so Em and the new question are both in view
     if (innerWidth <= 900 && scrollY > 0) scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
-    emit('step', { index: k, name });
+    if (k > 0) emit('step');
   }
   next.addEventListener('click', () => { if (!next.disabled) go(at + 1); });
   back.addEventListener('click', () => go(at - 1));
@@ -81,11 +88,7 @@
   });
 
   // ---------------------------------------------------------------- reactions
-  const cheer = (text, name) => { say(text); emit('pick', { name }); sync(); };
-  $$('input[name="grade"]').forEach((r) => r.addEventListener('change', () => {
-    cheer(r.value === 'College' ? 'College! Nice.' : r.value === 'Gap year or other' ? 'Love that. Every path counts.' : `${r.value}! Great time to start.`, 'grade');
-    clearTimeout(go.auto); go.auto = setTimeout(() => { if (steps[at].dataset.step === 'grade') go(at + 1); }, reduce ? 0 : 650);
-  }));
+  const cheer = (text) => { say(text); emit('pick'); sync(); };
   $$('input[name="fields"]').forEach((c) => c.addEventListener('change', () => {
     const n = checked('fields').length;
     if (!c.checked) { say(n < 3 ? `Pick ${3 - n} more.` : 'Okay, noted.'); sync(); return; }
@@ -134,7 +137,7 @@
   function plan() {
     const val = (name) => checked(name).map(labelOf);
     const rows = [
-      ['Grade', val('grade').join('') || 'Not set'],
+      ['Year', planEl.dataset.grade || 'Not set'],
       ['Fields', val('fields').join(', ')],
       ['Studying', major.value.trim() || 'Not sure yet'],
       ['Goals', val('goals').join(', ') || 'Open to anything'],
@@ -149,11 +152,10 @@
     if (launching) return;
     const bad = steps.findIndex((s) => need(s.dataset.step));
     if (bad >= 0) { e.preventDefault(); go(bad); return; }
-    if (reduce || !root.classList.contains('is-3d')) return;
+    if (reduce) return;
     e.preventDefault(); launching = true;
     say('3, 2, 1... liftoff!');
     root.classList.add('is-launching');
-    emit('launch');
     setTimeout(() => form.submit(), 1500);
   });
 

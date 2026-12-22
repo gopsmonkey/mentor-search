@@ -19,6 +19,10 @@
 <% } %>
 <% if (!currentUser && (typeof bare === 'undefined' || !bare)) { %><%- include('signup-modal') %><% } %>
 <% if (typeof bare === 'undefined' || !bare || (typeof dock !== 'undefined' && dock)) { %><%- include('em-dock') %><% } %>
-<% if (typeof celebration !== 'undefined' && celebration && !isBareF) { %><%- include('celebrate') %><% } %>
+<%# celebrations: a stored one first (marked seen as it shows), else a moment from the last action %>
+<% if (!isBareF && currentUser) {
+     if (typeof celebration !== 'undefined' && celebration) { seeCelebration(celebration.id); %><%- include('moment', { moment: MOMENTS.forCelebration(celebration) }) %><% }
+     else { const mo = takeMoment(); if (mo) { %><%- include('moment', { moment: mo }) %><% } }
+   } %>
 </body>
 </html>

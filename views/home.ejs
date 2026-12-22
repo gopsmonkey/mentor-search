@@ -15,6 +15,19 @@
 <%- include('partials/intro', { picks, introMode: 'home' }) %>
 
 <div id="explore">
+<% if (!currentUser) { %>
+<section class="intro-end intro-end-home" aria-labelledby="start-title">
+  <%- include('partials/em', { size: 150, pose: 'wave', rocket: true, cls: 'intro-end-em em-float' }) %>
+  <p class="m-eyebrow m-eyebrow-dark">That's the tour</p>
+  <h2 id="start-title">Your mentor is <em>one sign-up away.</em></h2>
+  <p>Make a free account to pick your interests, get matched and bring Em along.</p>
+  <div class="intro-end-ctas">
+    <a class="btn btn-lg btn-green" href="/register?role=mentee" data-open-modal="signup-modal">Get started, it's free <span aria-hidden="true">→</span></a>
+    <a class="btn btn-lg btn-ghost" href="/register?role=mentor">I'm a professional</a>
+  </div>
+  <p class="intro-end-login">Already a member? <a href="/login">Log in</a></p>
+</section>
+<% } %>
 <section class="m-stats" aria-label="MentorshipMatch by the numbers">
   <div><b data-count-to="<%= stats.mentors %>"><%= stats.mentors %></b><span>mentors</span></div>
   <div><b data-count-to="<%= stats.students %>"><%= stats.students %></b><span>students</span></div>

@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { one, all, run } = require('../db');
 const { requireLogin, requireRole } = require('../lib/security');
+const moments = require('../lib/moments');
 const svc = require('../lib/services');
 const { encryptField, decryptField } = require('../lib/field-crypto');
 
@@ -54,6 +55,11 @@ router.post('/mentors/:id/request', requireRole('mentee'), (req, res) => {
   run('INSERT INTO mentorship_requests (mentee_id, mentor_id, message) VALUES (?, ?, ?)', req.user.id, mentor.id, message);
   svc.notify(mentor.id, `${req.user.name} requested you as a mentor.`, '/requests', 'New mentorship request');
   req.session.flash = { type: 'success', text: `Request sent to ${mentor.name}. You'll be notified when they respond.` };
+  const mf = moments.first(mentor.name);
+  moments.set(req, { word: 'Sent!', say: 'Fingers crossed!', title: `Request sent to ${mf}!`,
+    body: `Mentors usually answer within a few days. You'll get a notification the moment ${mf} does.` });
+  svc.celebrate(mentor.id, 'new-request', { title: `${moments.first(req.user.name)} wants you as a mentor`,
+    body: 'Read their introduction, and say yes if it feels like a good fit.', cta: 'Review request', href: '/requests' });
   res.redirect(back);
 });
 
@@ -84,6 +90,8 @@ router.post('/requests/:id/respond', requireRole('mentor'), (req, res) => {
     }
   }
   run(`UPDATE mentorship_requests SET status = ?, responded_at = datetime('now','localtime') WHERE id = ?`, accept ? 'accepted' : 'declined', r.id);
+  // answering it settles the "someone wants you as a mentor" moment
+  run(`UPDATE celebrations SET seen_at = datetime('now','localtime') WHERE user_id = ? AND kind = 'new-request' AND seen_at IS NULL`, req.user.id);
   svc.notify(r.mentee_id, accept
     ? `${req.user.name} accepted your mentorship request! You can now book a session.`
     : `${req.user.name} isn't able to take on new mentees right now. Try one of your recommended mentors.`,
@@ -96,6 +104,11 @@ router.post('/requests/:id/respond', requireRole('mentor'), (req, res) => {
     });
   }
   req.session.flash = { type: 'success', text: accept ? `You are now mentoring ${r.mentee_name}.` : 'Request declined.' };
+  if (accept) {
+    const mf = moments.first(r.mentee_name);
+    moments.set(req, { word: 'New mentee!', say: 'Welcome aboard!', title: `You're mentoring ${mf} now`,
+      body: `${mf} can book sessions with you from today. A friendly hello goes a long way.`, cta: `See ${mf}'s profile`, href: `/users/${r.mentee_id}` });
+  }
   res.redirect('/requests');
 });
 
@@ -159,6 +172,9 @@ router.post('/resume', requireRole('mentee'), (req, res) => {
     req.user.id, mentorId, form.target_role, encryptField(form.resume_text), form.questions).lastInsertRowid;
   svc.notify(mentorId, `${req.user.name} requested a resume review for "${form.target_role}".`, `/resume/${id}`, 'New resume review request');
   req.session.flash = { type: 'success', text: 'Resume sent for review.' };
+  const mf = moments.first(mentors.find(m => m.id === mentorId).name);
+  moments.set(req, { word: 'Sent!', say: 'You got this!', title: 'Your resume is on its way',
+    body: `${mf} will send back notes and a readiness score. We'll let you know when it's ready.` });
   res.redirect(`/resume/${id}`);
 });
 
@@ -188,6 +204,11 @@ router.post('/resume/:id/feedback', requireRole('mentor'), (req, res) => {
   run(`UPDATE resume_reviews SET status = 'completed', feedback = ?, score = ?, completed_at = datetime('now','localtime') WHERE id = ?`, feedback, score, rr.id);
   svc.notify(rr.mentee_id, `${req.user.name} finished reviewing your resume.`, `/resume/${rr.id}`, 'Your resume review is ready');
   req.session.flash = { type: 'success', text: 'Feedback sent.' };
+  const mentee = one('SELECT name FROM users WHERE id = ?', rr.mentee_id);
+  moments.set(req, { word: 'Nice!', say: 'So helpful!', title: 'Feedback sent',
+    body: `${moments.first(mentee && mentee.name)} can read your notes and score right away.` });
+  svc.celebrate(rr.mentee_id, 'resume-ready', { title: 'Your resume review is in!',
+    body: `${req.user.name} gave it a ${score}/5 readiness score, with notes on what to change.`, cta: 'Read the feedback', href: `/resume/${rr.id}` });
   res.redirect(`/resume/${rr.id}`);
 });
 

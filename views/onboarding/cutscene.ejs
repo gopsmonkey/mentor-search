@@ -1,19 +1,25 @@
 <%#
-  Onboarding cutscene (students, right after sign-up). 3D Em rides the rocket on
-  the left (src/onboard/main.js) and reacts to each answer; the questions come one
-  at a time on the right (public/js/onboard.js). Without JavaScript every step
-  shows at once as a normal form, and Em is the 2D drawing.
+  Onboarding cutscene (students, right after sign-up). 2D Em rides the rocket in a
+  dusk sky on the left and reacts to each answer (a loop-the-loop into each
+  question, a cheer for each pick, a blast-off at the end); the questions come one
+  at a time on the right (public/js/onboard.js). Grade isn't asked here: sign-up
+  already did. Without JavaScript every step shows at once as a normal form.
 %>
 <%- include('../partials/header') %>
 <% const first = currentUser.name.split(' ')[0];
    const csv = (s) => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
    const myTags = csv(profile.interests);
    const myGoals = csv(profile.goal_tags), myTimes = csv(profile.free_times);
-   const STEPS = ['hello', 'grade', 'fields', 'major', 'goals', 'meet', 'extras', 'launch']; %>
+   const STEPS = ['hello', 'fields', 'major', 'goals', 'meet', 'extras', 'launch']; %>
 <div class="obx" data-obx>
   <div class="obx-stage">
-    <canvas class="obx-canvas" data-obx-canvas aria-hidden="true"></canvas>
-    <div class="obx-fallback" aria-hidden="true"><%- include('../partials/em', { size: 300, rocket: true, pose: 'wave' }) %></div>
+    <div class="obx-em" aria-hidden="true">
+      <span class="obx-trail"><i></i><i></i><i></i></span>
+      <div class="obx-ride"><div class="obx-act">
+        <%- include('../partials/em', { size: 440, rocket: true, pose: 'wave', cls: 'obx-em-wave' }) %>
+        <%- include('../partials/em', { size: 440, rocket: true, pose: 'cheer', cls: 'obx-em-cheer' }) %>
+      </div></div>
+    </div>
     <p class="obx-bubble" data-obx-bubble aria-live="polite">Hi <%= first %>! Ready for launch?</p>
   </div>
 
@@ -28,22 +34,11 @@
     <section class="obx-step" data-step="hello" aria-labelledby="obx-hello">
       <p class="obx-kicker">Mission briefing</p>
       <h1 class="obx-q" id="obx-hello" tabindex="-1">Hi <%= first %>! I'm Em.</h1>
-      <p class="obx-sub">Six quick questions and I'll line up mentors who fit you. You can change any answer later in your profile.</p>
-    </section>
-
-    <section class="obx-step" data-step="grade" aria-labelledby="obx-grade">
-      <p class="obx-kicker">1 of 6 · About you</p>
-      <h2 class="obx-q" id="obx-grade" tabindex="-1">What grade are you in?</h2>
-      <fieldset class="obx-pills obx-pills-big">
-        <legend class="sr-only">Your grade</legend>
-        <% OB.GRADES.forEach(g => { %>
-          <label class="obx-pill"><input type="radio" name="grade" value="<%= g %>" <%= profile.grade === g ? 'checked' : '' %> required><span><%= g %></span></label>
-        <% }) %>
-      </fieldset>
+      <p class="obx-sub">Five quick questions and I'll line up mentors who fit you. You can change any answer later in your profile.</p>
     </section>
 
     <section class="obx-step" data-step="fields" aria-labelledby="obx-fields">
-      <p class="obx-kicker">2 of 6 · Interests</p>
+      <p class="obx-kicker">1 of 5 · Interests</p>
       <h2 class="obx-q" id="obx-fields" tabindex="-1">Which fields make you curious?</h2>
       <p class="obx-sub">Pick at least 3. Mentors in these fields show up first.</p>
       <fieldset class="ob-grid obx-tiles">
@@ -67,7 +62,7 @@
     </section>
 
     <section class="obx-step" data-step="major" aria-labelledby="obx-major">
-      <p class="obx-kicker">3 of 6 · Your plans</p>
+      <p class="obx-kicker">2 of 5 · Your plans</p>
       <h2 class="obx-q" id="obx-major" tabindex="-1">What do you want to study, <em>or research?</em></h2>
       <p class="obx-sub">A major, a research topic, or just a hunch. Not sure yet is a fine answer.</p>
       <label class="obx-field"><span class="sr-only">Intended major or research topic</span>
@@ -81,7 +76,7 @@
     </section>
 
     <section class="obx-step" data-step="goals" aria-labelledby="obx-goals">
-      <p class="obx-kicker">4 of 6 · Goals</p>
+      <p class="obx-kicker">3 of 5 · Goals</p>
       <h2 class="obx-q" id="obx-goals" tabindex="-1">What do you want from a mentor?</h2>
       <p class="obx-sub">Pick any that fit.</p>
       <fieldset class="obx-pills">
@@ -95,7 +90,7 @@
     </section>
 
     <section class="obx-step" data-step="meet" aria-labelledby="obx-meet">
-      <p class="obx-kicker">5 of 6 · Sessions</p>
+      <p class="obx-kicker">4 of 5 · Sessions</p>
       <h2 class="obx-q" id="obx-meet" tabindex="-1">How do you like to meet?</h2>
       <fieldset class="obx-cards">
         <legend class="sr-only">Session format</legend>
@@ -113,7 +108,7 @@
     </section>
 
     <section class="obx-step" data-step="extras" aria-labelledby="obx-extras">
-      <p class="obx-kicker">6 of 6 · Extras</p>
+      <p class="obx-kicker">5 of 5 · Extras</p>
       <h2 class="obx-q" id="obx-extras" tabindex="-1">Last bit, then we launch.</h2>
       <label class="obx-field">School <span class="obx-opt">(optional)</span>
         <input name="school" maxlength="100" value="<%= profile.school || '' %>" placeholder="e.g. Lincoln High School" autocomplete="organization"></label>
@@ -130,7 +125,7 @@
     <section class="obx-step" data-step="launch" aria-labelledby="obx-launch">
       <p class="obx-kicker">All systems go</p>
       <h2 class="obx-q" id="obx-launch" tabindex="-1">Your launch plan</h2>
-      <dl class="obx-plan" data-obx-plan></dl>
+      <dl class="obx-plan" data-obx-plan data-grade="<%= profile.grade || '' %>"></dl>
       <button class="obx-go" type="submit" data-obx-launch><%- icon('rocket', 20) %> Launch and find my mentors</button>
     </section>
 
@@ -141,5 +136,4 @@
   </form>
 </div>
 <script src="/js/onboard.js" defer></script>
-<script src="/js/onboard3d.js" defer></script>
 <%- include('../partials/footer') %>
