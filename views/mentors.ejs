@@ -15,10 +15,11 @@
     <h2>Best matches for you</h2>
     <p class="muted small">Ranked by shared interests, your field, ratings, availability and your career goals. <a href="/profile/edit">Improve your matches</a></p>
     <div class="card-grid"><% recommended.forEach(m => { %><%- include('partials/mentor-card', { m }) %><% }) %></div>
-    <h2 class="pad-top">All mentors</h2>
   <% } %>
-
+  <%# the best matches aren't repeated in the list under them %>
+  <% const shownIds = new Set(recommended.map(m => m.id)); const rest = mentors.filter(m => !shownIds.has(m.id)); %>
+  <% if (recommended.length && rest.length) { %><h2 class="pad-top">More mentors</h2><% } %>
   <% if (!mentors.length) { %><div class="card empty">No mentors match those filters. Try a broader search.</div><% } %>
-  <div class="card-grid"><% mentors.forEach(m => { %><%- include('partials/mentor-card', { m }) %><% }) %></div>
+  <div class="card-grid"><% rest.forEach(m => { %><%- include('partials/mentor-card', { m }) %><% }) %></div>
 </section>
 <%- include('partials/footer') %>

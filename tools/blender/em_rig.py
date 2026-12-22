@@ -10,7 +10,7 @@
 # To keep Em from looking like separate shapes stuck together, parts that share
 # a colour are fused into one surface (voxel remesh + smoothing): body and legs,
 # each arm and its hand, each sprout's stalk and leaf, the scarf and its tail. The
-# head is one mesh with the visor inset into it, and the rocket hull is one lathe
+# head is one smooth mesh with the visor as a separate glossy panel, and the rocket hull is one lathe
 # with the nose and the band as colour zones.
 #
 # Named nodes the web page animates:
@@ -22,7 +22,8 @@ from mathutils.bvhtree import BVHTree
 use('EmRig')
 EM_M = {
     'white': mat('EmWhite', '#F2F4F9', rough=0.34, coat=0.5),
-    'visor': mat('EmVisor', '#0C1838', rough=0.05, coat=1.0),
+    'visor': mat('EmVisor', '#101B40', rough=0.1, coat=1.0),
+    'visorShine': mat('EmVisorShine', '#3E5DAA', rough=0.3, emit='#5F86E0', strength=0.35),
     'eye': mat('EmEye', '#5FF2D6', rough=0.4, emit='#5FF2D6', strength=4.0),
     'blue': mat('EmBlue', '#2C6CB0', rough=0.42, coat=0.3),
     'teal': mat('EmTeal', '#34C3A8', rough=0.5, coat=0.2),
@@ -154,38 +155,74 @@ cape = from_bm('EmCapeMesh', bm, EM_M['blue'], parent=CAPE)
 solidify(cape, 0.014)
 bevel(cape, 0.004, 2, 40)
 
-# head on a neck pivot: one rounded mesh, with the visor as an inset glossy panel
+# head on a neck pivot: a smooth white head, and the visor as its own glossy panel.
+# (The visor used to be cut from the head sphere's faces, which gave it a stair-stepped,
+# wobbly outline.) Now its outline is a clean rounded lozenge, the same shape as the 2D Em's
+# visor, wrapped onto the face a few millimetres proud, with a rounded lip.
 HEAD = empty('EmHead', loc=(0, 0, 0.5), parent=EM)
 bm = bmesh.new()
-bmesh.ops.create_uvsphere(bm, u_segments=36, v_segments=24, radius=0.3)
+bmesh.ops.create_uvsphere(bm, u_segments=40, v_segments=28, radius=0.3)
 bmesh.ops.scale(bm, vec=(1.1, 0.98, 0.9), verts=bm.verts)
 bmesh.ops.translate(bm, vec=(0, 0, 0.25), verts=bm.verts)
-visor = [f for f in bm.faces if f.calc_center_median().y < -0.04
-         and (f.calc_center_median().x / 0.25) ** 2 + ((f.calc_center_median().z - 0.235) / 0.19) ** 2 < 1]
-bmesh.ops.inset_region(bm, faces=visor, thickness=0.016, depth=0.006, use_even_offset=True)
-bmesh.ops.inset_region(bm, faces=visor, thickness=0.004, depth=0.0, use_even_offset=True)   # holds the edge crisp
-for f in visor:
-    f.material_index = 1
-bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-skull = from_bm('EmSkull', bm, [EM_M['white'], EM_M['visor']], parent=HEAD)
+skull = from_bm('EmSkull', bm, EM_M['white'], parent=HEAD)
 subsurf(skull, 1, 2)
 bpy.context.view_layer.update()
-_bvh = BVHTree.FromObject(skull, bpy.context.evaluated_depsgraph_get())
+_head = BVHTree.FromObject(skull, bpy.context.evaluated_depsgraph_get())
+
+
+def on_surface(tree, x, z, lift):
+    hit, n, _, _ = tree.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)))
+    if hit is None:
+        hit, n = Vector((x, -0.3, z)), Vector((0, -1, 0))
+    return hit + n * lift, n
+
+
+VW, VH, VZ, VEXP = 0.252, 0.176, 0.246, 2.7       # half width, half height, centre height, squareness
+
+
+def visor_xz(t, sc):
+    c, sn = math.cos(t), math.sin(t)
+    x = VW * sc * math.copysign(abs(c) ** (2 / VEXP), c)
+    z = VZ + VH * sc * math.copysign(abs(sn) ** (2 / VEXP), sn)
+    return x, z
+
+
+bm = bmesh.new()
+N, RINGS = 80, (0.18, 0.36, 0.52, 0.66, 0.78, 0.87, 0.93, 0.97, 1.0)
+centre = bm.verts.new(on_surface(_head, 0, VZ, 0.005)[0])
+rings = []
+for sc in RINGS:
+    rings.append([bm.verts.new(on_surface(_head, *visor_xz(2 * math.pi * k / N, sc), 0.005)[0]) for k in range(N)])
+for k in range(N):
+    bm.faces.new((centre, rings[0][k], rings[0][(k + 1) % N]))
+for a, b in zip(rings, rings[1:]):
+    for k in range(N):
+        bm.faces.new((a[k], b[k], b[(k + 1) % N], a[(k + 1) % N]))
+bm.normal_update()
+if sum(f.normal.y for f in bm.faces) > 0:          # face out of the head (-Y)
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+visor_ob = from_bm('EmVisor', bm, EM_M['visor'], parent=HEAD)
+solidify(visor_ob, 0.012)
+bevel(visor_ob, 0.0045, 3, 30)
+bpy.context.view_layer.update()
+_visor = BVHTree.FromObject(visor_ob, bpy.context.evaluated_depsgraph_get())
+
+# the shine: a soft curved streak on the upper left of the visor, like the 2D Em's
+shine_pts = [on_surface(_visor, *visor_xz(math.radians(a), 0.8), 0.0015)[0] for a in (168, 157, 145, 132, 119, 108)]
+taper('EmVisorShine', [tuple(v) for v in shine_pts], [0.004, 0.007, 0.008, 0.008, 0.007, 0.004], EM_M['visorShine'], parent=HEAD, seg=12)
 
 
 def on_visor(x, z, lift=0.003):
-    """Point on the head's front surface at (x, z), and the rotation that faces its normal."""
-    hit, n, _, _ = _bvh.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)))
-    if hit is None:
-        hit, n = Vector((x, -0.3, z)), Vector((0, -1, 0))
-    return hit + n * lift, Vector((0, -1, 0)).rotation_difference(n)
+    """Point on the visor's front surface at (x, z), and the rotation that faces its normal."""
+    p, n = on_surface(_visor, x, z, lift)
+    return p, Vector((0, -1, 0)).rotation_difference(n)
 
 
 for side, nm in ((-1, 'L'), (1, 'R')):
-    p, q = on_visor(side * 0.088, 0.258)
+    p, q = on_visor(side * 0.088, 0.262, 0.012)
     E = empty('EmEye' + nm, loc=p, rot=q, parent=HEAD)
-    sphere('EmEyeGlow' + nm, 1.0, EM_M['eye'], parent=E, u=24, v=14, scale=(0.04, 0.016, 0.058))
-    p2, q2 = on_visor(side * 0.088, 0.246, 0.004)
+    sphere('EmEyeGlow' + nm, 1.0, EM_M['eye'], parent=E, rot=(math.pi / 2, 0, 0), u=32, v=16, scale=(0.04, 0.058, 0.02))   # poles front/back: no pinch at the top
+    p2, q2 = on_visor(side * 0.088, 0.25, 0.01)
     S_ = empty('EmSmile' + nm, loc=p2, rot=q2, parent=HEAD)
     torus('EmSmileArc' + nm, 0.036, 0.011, EM_M['eye'], rot=(math.pi / 2, 0, 0), parent=S_, seg=20, rseg=8,
           arc=math.pi, a0=0.0)

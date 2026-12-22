@@ -17,7 +17,7 @@
       <div class="float"><input id="r-email" type="email" name="email" value="<%= form.email || '' %>" required autocomplete="email" placeholder=" "><label for="r-email">Email address*</label></div>
       <div class="two">
         <div class="float select"><select id="r-ind" name="industry"><option value="">Choose…</option><% INDUSTRIES.forEach(i => { %><option <%= form.industry === i ? 'selected' : '' %>><%= i %></option><% }) %></select><label for="r-ind">Field</label></div>
-        <div class="float select" data-mentee-only><select id="r-edu" name="education_level"><option value="High School" <%= form.education_level === 'High School' ? 'selected' : '' %>>High school</option><option value="College" <%= form.education_level === 'College' ? 'selected' : '' %>>College</option></select><label for="r-edu">Education level</label></div>
+        <div class="float select" data-mentee-only><select id="r-edu" name="grade"><% GRADES.forEach(g => { %><option <%= (form.grade || '9th grade') === g ? 'selected' : '' %>><%= g %></option><% }) %></select><label for="r-edu">Year in school</label></div>
       </div>
       <div class="float has-eye"><input id="r-pw" type="password" name="password" required minlength="8" autocomplete="new-password" placeholder=" " data-pw-check="pw-rules"><label for="r-pw">Password*</label>
         <button type="button" class="eye" data-eye="r-pw" aria-label="Show password"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>

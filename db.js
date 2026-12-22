@@ -272,13 +272,22 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'onboarde
 if (!db.prepare("SELECT 1 FROM pragma_table_info('profiles') WHERE name = 'visibility'").get()) {
   db.exec("ALTER TABLE profiles ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public'");
 }
-// The onboarding cutscene asks students a little more: grade, what they want to
-// study or research, what they want from a mentor, and how and when they meet.
+// Students give their grade (year in school) at sign-up; the onboarding cutscene
+// asks a little more: what they want to study or research, what they want from a mentor, and how and when they meet.
 // goal_tags and free_times are comma separated keys from lib/onboarding.js.
 for (const col of ['grade', 'major', 'goal_tags', 'meet_pref', 'free_times']) {
   if (!db.prepare("SELECT 1 FROM pragma_table_info('profiles') WHERE name = ?").get(col)) {
     db.exec(`ALTER TABLE profiles ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`);
   }
+}
+// Avatar colours: the first palette was eight blues and greys, so every face looked
+// the same. Old values move to a varied palette (all carry white initials at 4.5:1+).
+const AVATAR_COLORS = ['#1E4FD8', '#0E7C6B', '#C2410C', '#7C3AED', '#BE185D', '#0369A1', '#15803D', '#B45309', '#4338CA', '#A21CAF'];
+{
+  const OLD = ['#1E4FD8', '#0E2A78', '#3A63DD', '#2B2E36', '#1741B8', '#5B6170', '#4A72E8', '#163FB5', '#2B6CF0', '#0B3AA6', '#3A3D45'];
+  const rows = db.prepare(`SELECT user_id, avatar_color FROM profiles WHERE avatar_color IN (${OLD.map(() => '?').join(',')})`).all(...OLD);
+  const set = db.prepare('UPDATE profiles SET avatar_color = ? WHERE user_id = ?');
+  rows.forEach((r) => { const c = AVATAR_COLORS[r.user_id % AVATAR_COLORS.length]; if (c !== r.avatar_color) set.run(c, r.user_id); });
 }
 // Questions and answers became reportable after the first release. SQLite cannot
 // alter a CHECK constraint in place, so the table is rebuilt: copy the rows into
@@ -329,4 +338,4 @@ function transaction(fn) {
   }
 }
 
-module.exports = { db, one, all, run, transaction, DB_PATH };
+module.exports = { db, one, all, run, transaction, DB_PATH, AVATAR_COLORS };

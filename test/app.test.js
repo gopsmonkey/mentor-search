@@ -59,27 +59,27 @@ test('registration validates input and creates an account', async () => {
   assert.equal(bad.status, 400);
   assert.match(bad.text, /valid email/);
   assert.match(bad.text, /Password needs/);
-  const dup = await c.post('/register', { name: 'Dup', email: demo('aiden'), role: 'mentee', password: 'Passw0rd!', confirm: 'Passw0rd!', agree: '1' });
+  const dup = await c.post('/register', { name: 'Dup', email: demo('aiden'), role: 'mentee', grade: '10th grade', password: 'Passw0rd!', confirm: 'Passw0rd!', agree: '1' });
   assert.match(dup.text, /already exists/);
   const ok = await c.post('/register', { name: 'Test Student', email: 'new@student.test', role: 'mentee', industry: 'Technology',
-    education_level: 'High School', password: 'Passw0rd!', confirm: 'Passw0rd!', agree: '1' });
+    grade: '11th grade', password: 'Passw0rd!', confirm: 'Passw0rd!', agree: '1' });
   assert.equal(ok.location, '/welcome');
   assert.equal((await c.get('/welcome')).status, 200);
   // New students go through the onboarding cutscene before the dashboard
   assert.equal((await c.get('/dashboard')).location, '/onboarding');
   const ob = await c.get('/onboarding');
   assert.equal(ob.status, 200);
-  assert.match(ob.text, /What grade are you in/);
-  const few = await c.post('/onboarding', { grade: '11th grade', fields: ['Technology', 'Healthcare'] });
+  assert.match(ob.text, /Which fields make you curious/);
+  assert.doesNotMatch(ob.text, /What grade are you in/);   // sign-up already asked for the year in school
+  const few = await c.post('/onboarding', { fields: ['Technology', 'Healthcare'] });
   assert.equal(few.location, '/onboarding');
-  const noGrade = await c.post('/onboarding', { fields: ['Technology', 'Engineering', 'Science & Research'] });
-  assert.equal(noGrade.location, '/onboarding');
-  const picked = await c.post('/onboarding', { grade: '11th grade', fields: ['Technology', 'Engineering', 'Science & Research'], skills: ['robotics'],
+  const picked = await c.post('/onboarding', { fields: ['Technology', 'Engineering', 'Science & Research'], skills: ['robotics'],
     major: 'Mechanical engineering', goals: ['internship', 'not-a-goal'], career_goals: 'Build robots for a living.', meet: 'video', times: ['weekends'], visibility: 'public' });
   assert.equal(picked.location, '/onboarding/match');
   assert.match((await c.get('/onboarding/match')).text, /Save a Mentor/);
   // the answers land on the profile (unknown choices dropped)
   const edit = await c.get('/profile/edit');
+  assert.match(edit.text, /data-moment[\s\S]*You&#39;re all set, [A-Z][a-z]+!/);   // the onboarding moment skips the bare match screen
   assert.match(edit.text, /value="Mechanical engineering"/);
   assert.match(edit.text, /value="internship" checked/);
   assert.doesNotMatch(edit.text, /not-a-goal/);
@@ -158,6 +158,8 @@ test('student flow: profile, recommendations, request, booking, chat, review, re
   await s.post(`/mentors/${hannahId}/request`, { message: 'Hi Hannah, I would love help building a design portfolio for college.' });
   const p = await s.get(`/users/${hannahId}`);
   assert.match(p.text, /Request pending/i);
+  assert.match(p.text, /data-moment[\s\S]*Request sent to Hannah!/);
+  assert.doesNotMatch((await s.get(`/users/${hannahId}`)).text, /data-moment/);   // once only
   // Booking blocked until accepted
   const early = await s.get(`/sessions/book/${hannahId}`);
   assert.equal(early.location, `/users/${hannahId}`);
@@ -166,18 +168,20 @@ test('student flow: profile, recommendations, request, booking, chat, review, re
   const m = client();
   await m.login(demo('hannah'));
   const reqs = await m.get('/requests');
+  assert.match(reqs.text, /data-moment[\s\S]*Aiden wants you as a mentor/);   // stored moment for the mentor
   const reqId = reqs.text.match(/\/requests\/(\d+)\/respond/)[1];
   await m.post(`/requests/${reqId}/respond`, { decision: 'accept' });
-  assert.match((await m.get('/requests')).text, /pill-accepted/);
+  const accepted = await m.get('/requests');
+  assert.match(accepted.text, /pill-accepted/);
+  assert.match(accepted.text, /You&#39;re mentoring Aiden now/);
 
   // A mentor saying yes is a big moment: the student gets a one-time celebration on the next page
   const party = await s.get('/dashboard');
-  assert.match(party.text, /data-celebrate/);
+  assert.match(party.text, /class="mo mo-big" data-moment/);
   assert.match(party.text, /Hannah said yes!/);
-  const celeId = party.text.match(/\/celebrations\/(\d+)\/seen/)[1];
-  const seen = await s.post(`/celebrations/${celeId}/seen`, { next: '//evil.example' });
+  assert.doesNotMatch((await s.get('/dashboard')).text, /data-moment/);   // seen as it shows: nothing to close
+  const seen = await s.post('/celebrations/1/seen', { next: '//evil.example' });   // the old dismiss endpoint still refuses off-site redirects
   assert.equal(seen.location, '/dashboard');
-  assert.doesNotMatch((await s.get('/dashboard')).text, /data-celebrate/);
 
   // Student books an open slot
   const book = await s.get(`/sessions/book/${hannahId}`);
@@ -192,6 +196,8 @@ test('student flow: profile, recommendations, request, booking, chat, review, re
   assert.match(conflict.text, /conflicts/);
   const room = await s.get(booked.location);
   assert.match(room.text, /meet\.jit\.si/);
+  assert.match(room.text, /You&#39;re booked with Hannah/);
+  assert.match((await m.get('/dashboard')).text, /Aiden booked a session/);
 
   // Chat + auto moderation
   await s.post(`${booked.location}/messages`, { body: 'Hello Hannah!' });
@@ -215,7 +221,10 @@ test('student flow: profile, recommendations, request, booking, chat, review, re
   await david.post(`/sessions/${pastId}/review`, { rating: '5', comment: 'Lucas asked thoughtful questions.' });
   const again = await david.post(`/sessions/${pastId}/review`, { rating: '4', comment: 'Duplicate review attempt.' });
   assert.equal(again.status, 302);
-  assert.match((await david.get(`/sessions/${pastId}`)).text, /Your review/);
+  const reviewed = await david.get(`/sessions/${pastId}`);
+  assert.match(reviewed.text, /Your review/);
+  assert.match(reviewed.text, /Review posted/);
+  assert.match((await lucas.get('/dashboard')).text, /David gave you 5 stars/);
 
   // Resume review
   await s.get(`/resume/new?mentor=${hannahId}`);
@@ -224,7 +233,9 @@ test('student flow: profile, recommendations, request, booking, chat, review, re
   assert.match(rr.location, /^\/resume\/\d+$/);
   await m.get(rr.location);
   await m.post(`${rr.location}/feedback`, { score: '4', feedback: 'Strong start. Add measurable outcomes to each project and a link.' });
-  assert.match((await s.get(rr.location)).text, /Strong start/);
+  const done = await s.get(rr.location);
+  assert.match(done.text, /Strong start/);
+  assert.match(done.text, /Your resume review is in!/);
 
   // Notifications and email outbox
   assert.match((await s.get('/notifications')).text, /accepted your mentorship request/);
@@ -449,6 +460,7 @@ test('endorsements: only after a completed session, and never your own skills', 
 
   await aiden.post(`/users/${priyaId}/endorse`, { skill });
   assert.equal(one('SELECT COUNT(*) n FROM endorsements WHERE endorsee_id = ?', priyaId).n, 1);
+  assert.match((await aiden.get(`/users/${priyaId}`)).text, /data-w="Vouched!"/);
 
   // Endorsing again removes it (the button is a toggle), and the composite
   // primary key means it can never be recorded twice anyway.

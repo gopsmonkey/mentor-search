@@ -1,10 +1,14 @@
 <%- include('partials/header') %>
 <%- include('partials/intro', { picks, introMode: 'member' }) %>
 <section class="intro-end" aria-labelledby="intro-end-title">
-  <p class="m-eyebrow">That's the tour</p>
+  <%- include('partials/em', { size: 150, pose: 'cheer', rocket: true, cls: 'intro-end-em em-float' }) %>
+  <p class="m-eyebrow m-eyebrow-dark">That's the tour</p>
   <h2 id="intro-end-title">Ready when you are, <em><%= currentUser.name.split(' ')[0] %>.</em></h2>
   <p>Your dashboard has your next session, your mentors and new matches.</p>
-  <a class="btn btn-lg" href="/dashboard">Go to my dashboard <span aria-hidden="true">→</span></a>
+  <div class="intro-end-ctas">
+    <a class="btn btn-lg btn-green" href="/dashboard">Go to my dashboard <span aria-hidden="true">→</span></a>
+    <a class="btn btn-lg btn-ghost" href="/mentors">Find mentors</a>
+  </div>
 </section>
 <script src="/js/home3d.js" defer></script>
 <%- include('partials/footer') %>

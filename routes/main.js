@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { one, all, run } = require('../db');
 const sec = require('../lib/security');
+const moments = require('../lib/moments');
 const svc = require('../lib/services');
 const { requireLogin, requireRole } = sec;
 
@@ -269,6 +270,10 @@ router.post('/users/:id/endorse', requireLogin, (req, res) => {
     run('INSERT INTO endorsements (endorser_id, endorsee_id, skill) VALUES (?, ?, ?)', req.user.id, person.id, skill);
     svc.notify(person.id, `${req.user.name} endorsed you for ${skill}.`, `/users/${person.id}#skills`, 'You were endorsed');
     req.session.flash = { type: 'success', text: `You endorsed ${person.name.split(' ')[0]} for "${skill}".` };
+    moments.set(req, { word: 'Vouched!', say: 'Good call!', title: `You endorsed ${moments.first(person.name)} for ${skill}`,
+      body: 'Endorsements show up on their profile and help others trust their skills.' });
+    svc.celebrate(person.id, 'endorsed', { title: `${moments.first(req.user.name)} vouched for your ${skill} skills`,
+      body: 'It shows on your profile now, under Skills.', cta: 'See your profile', href: `/users/${person.id}#skills` });
   }
   res.redirect(back);
 });

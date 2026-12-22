@@ -2,7 +2,7 @@
 //
 // Em rides a rocket through space, dives through the clouds, flies in through
 // the window of a student's room, and (still riding) gets pulled into the
-// laptop screen in a spiral, where Em shows up as the in-app guide. The story
+// laptop screen (spinning in place as it goes), where Em shows up as the in-app guide. The story
 // text sits on top as plain type: one chapter at a time, a chapter index and a
 // progress line (views/partials/intro.ejs). Scrolling drives everything.
 //
@@ -15,7 +15,7 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Vector2, Vector3, Quaternion, Matrix4, Raycaster, Group,
   DirectionalLight, SpotLight, PointLight, HemisphereLight, PMREMGenerator, CanvasTexture, Sprite, SpriteMaterial,
   MeshBasicMaterial, MeshStandardMaterial, BufferAttribute, CircleGeometry, Mesh, CatmullRomCurve3, SRGBColorSpace, AdditiveBlending,
-  NeutralToneMapping, PCFSoftShadowMap, MathUtils,
+  NeutralToneMapping, PCFSoftShadowMap, MathUtils, Box3,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -72,10 +72,11 @@ function woodTexture() {
   }
   return texture(c);
 }
-function skyTexture() {
+function skyTexture(night) {
   const [c, x] = canvas(32, 512);
   const g = x.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0, '#3F5D9E'); g.addColorStop(0.45, '#9C8DB4'); g.addColorStop(0.7, '#F0A98A'); g.addColorStop(1, '#F6C39A');
+  if (night) { g.addColorStop(0, '#0A1230'); g.addColorStop(0.5, '#1C2A5E'); g.addColorStop(0.8, '#4B3F78'); g.addColorStop(1, '#B9708A'); }
+  else { g.addColorStop(0, '#3F5D9E'); g.addColorStop(0.45, '#9C8DB4'); g.addColorStop(0.7, '#F0A98A'); g.addColorStop(1, '#F6C39A'); }
   x.fillStyle = g; x.fillRect(0, 0, 32, 512);
   return texture(c);
 }
@@ -146,7 +147,8 @@ function start(root) {
   space.scene.environment = env; space.scene.environmentIntensity = 0.25;
 
   // room lights (three.js space: x right, y up, z toward the viewer)
-  room.add(new HemisphereLight('#c9d3f0', '#5a4030', 1.1));
+  const hemi = new HemisphereLight('#c9d3f0', '#5a4030', 1.1);
+  room.add(hemi);
   const sun = new DirectionalLight('#ffc58a', 3.2);
   sun.position.set(1.8, 3.9, -2.6);
   sun.castShadow = true;
@@ -192,7 +194,9 @@ function start(root) {
     desk.traverse((o) => {
       if (o.isMesh && o.material.name === 'Oak') { o.material.map = wood; o.material.color.set('#ffffff'); o.material.needsUpdate = true; }
     });
-    N('WindowSky').material = new MeshBasicMaterial({ map: skyTexture(), toneMapped: false });
+    S.sky = N('WindowSky');
+  S.skies = [skyTexture(false), skyTexture(true)];
+  S.sky.material = new MeshBasicMaterial({ map: S.skies[0], toneMapped: false });
 
     // interest cards on the pinboard carry the words from the step-1 chips
     const chips = [...document.querySelectorAll('[data-matcher] button[data-name]')];
@@ -255,6 +259,8 @@ function start(root) {
     ];
 
     setupRig();
+    applyTheme();
+    new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     buildRoomPath();
     buildVortex();
     hookScroll();
@@ -266,6 +272,18 @@ function start(root) {
     renderer.compileAsync(room, camera).catch(() => {});
     space.scene.add(E.group);
     gsap.ticker.add(frame);
+  }
+
+  // dark display: the room at night (dim daylight, night sky, the desk lamp does the work)
+  function applyTheme() {
+    const night = document.documentElement.dataset.theme === 'dark';
+    hemi.intensity = night ? 0.5 : 1.1;
+    sun.intensity = night ? 0.9 : 3.2;
+    front.intensity = night ? 0.32 : 0.6;
+    windowFill.color.set(night ? '#9fb0ff' : '#ffd9be');
+    room.environmentIntensity = night ? 0.24 : 0.4;
+    S.sky.material.map = S.skies[night ? 1 : 0];
+    S.sky.material.needsUpdate = true;
   }
 
   function planarUV(mesh) {
@@ -285,6 +303,9 @@ function start(root) {
     E.eyes = [N('EmEyeL'), N('EmEyeR')]; E.smiles = [N('EmSmileL'), N('EmSmileR')];
     E.flame = N('Flame'); E.core = N('FlameCore');
     E.smiles.forEach((o) => { o.visible = false; });
+    // the middle of Em's body, in Em's own space: the point Em spins around on the way into the screen
+    rig.updateMatrixWorld(true);
+    E.emCenter = new Box3().setFromObject(E.em).getCenter(new Vector3()).applyMatrix4(E.em.matrixWorld.clone().invert());
     [E.em, E.rocket].forEach((o) => o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }));
     // flames glow additively
     [[E.flame, '#ff7a2e', 0.9], [E.core, '#ffd36b', 1.0]].forEach(([g, col, op]) => g.traverse((m) => {
@@ -335,13 +356,24 @@ function start(root) {
     const ticks = [...edEl.querySelectorAll('.ed-line b')];
     const num = edEl.querySelector('[data-ed-num]');
     let beat = -1, shown = -1;
+    // k = -1 hides every chapter (while the white cloud flash fills the screen)
     function show(k) {
       if (k === beat) return;
       beat = k;
       chs.forEach((c, i) => { const on = i === k; c.classList.toggle('is-active', on); c.inert = !on; });
+      edEl.classList.toggle('is-between', k < 0);
+      if (k < 0) return;
       links.forEach((a, i) => a.setAttribute('aria-current', i === k ? 'step' : 'false'));
       if (num) num.textContent = String(k + 1).padStart(2, '0');
       document.dispatchEvent(new CustomEvent('mm:chapter', { detail: { index: k, last: k === chs.length - 1 } }));
+    }
+    // Chapter 1 stays up in space, nothing shows through the cloud flash, and chapter 2 only
+    // comes in once we're inside the room. After that, the nearest beat (with a little hysteresis).
+    function at(sNow) {
+      if (sNow < 0.6) return 0;
+      if (sNow < 0.98) return -1;
+      const near = Math.max(1, Math.round(sNow));
+      return beat < 1 || Math.abs(sNow - near) < 0.42 ? near : beat;
     }
     function progress(p) {
       const q = Math.round(p * 400) / 400;
@@ -352,10 +384,10 @@ function start(root) {
     }
     function init() {
       links.forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); scrollToBeat(Number(a.dataset.go)); }));
-      show(Math.round(s));
+      show(at(s));
       progress(s / BEATS);
     }
-    return { init, show, progress, get beat() { return beat; } };
+    return { init, show, at, progress, get beat() { return beat; } };
   })();
 
   // ------------------------------------------------ pointer: parallax, Em looks at you, clickable things
@@ -455,10 +487,10 @@ function start(root) {
 
   // ------------------------------------------------ per-frame
   let last = performance.now(), firstFrame = true, t0 = last / 1000, emScreen = 0;
-  const camPos = new Vector3(), camTgt = new Vector3(), tmp = new Vector3(), tmp2 = new Vector3(), tmp3 = new Vector3(), tmp4 = new Vector3(), right = new Vector3(), up = new Vector3();
+  const camPos = new Vector3(), camTgt = new Vector3(), tmp = new Vector3(), tmp2 = new Vector3(), tmp3 = new Vector3(), right = new Vector3(), up = new Vector3();
   const qa = new Quaternion(), qb = new Quaternion();
   const seatM = new Matrix4(), seatPos = new Vector3(), seatQ = new Quaternion(), seatS = new Vector3();
-  const rocketDir = new Vector3(), toScreen = new Vector3(), spiralA = new Vector3(), spiralB = new Vector3();
+  const rocketDir = new Vector3(), toScreen = new Vector3();
   let mode = '', edOff = -1;
 
   function setMode(m) {
@@ -476,9 +508,7 @@ function start(root) {
     if (Math.abs(sTarget - s) < 0.0005) s = sTarget;
     pointerSmooth.lerp(pointer, 1 - Math.exp(-dt * 4));
 
-    // which chapter the text shows (a little hysteresis so it doesn't flicker)
-    const near = Math.round(s);
-    if (near !== ed.beat && Math.abs(s - near) < 0.42) ed.show(near);
+    ed.show(ed.at(s));
     ed.progress(s / BEATS);
 
     const intro = easeOut(clamp01(t / 1.9));          // the rocket swoops in when the page opens
@@ -529,21 +559,25 @@ function start(root) {
       rocketDir.lerp(toScreen, settle).normalize();
       p.y += Math.sin(t * 2.2) * (0.008 + 0.004 * settle);
       p.addScaledVector(scrSide, Math.sin(t * 1.3) * 0.006 * settle);
-      // then the screen pulls it in: a tightening spiral that speeds up, stretches the rocket and shrinks it to a point
+      // then the screen pulls it in: straight at the middle of the glass (no orbit, so nothing swings
+      // through the desk or the laptop), speeding up, stretching and shrinking to a point while Em spins in place
       const suck = range(s, 2.06, 2.62);
-      let stretch = 0, shrink = 0;
+      let stretch = 0, shrink = 0, spin = 0;
       if (suck > 0) {
-        spiral(p, easeInCubic(suck), spiralA);
-        spiral(p, easeInCubic(Math.min(1, suck + 0.02)), spiralB);
-        rocketDir.lerp(spiralB.sub(spiralA).normalize(), smooth(range(suck, 0, 0.25))).normalize();
-        p.copy(spiralA);
+        const e = easeInCubic(suck);
+        const C = tmp3.copy(S.screenPos).addScaledVector(S.screenNormal, 0.002);
+        toScreen.copy(C).sub(p).normalize();
+        rocketDir.lerp(toScreen, smooth(range(suck, 0, 0.25))).normalize();
+        p.lerp(C, e);
         stretch = smooth(range(suck, 0.2, 0.85));
         shrink = smooth(range(suck, 0.5, 1.0));
+        spin = e * Math.PI * 2 * 1.5;
       }
       E.rocket.position.copy(p);
       E.rocket.scale.set(RS * (1 + 0.85 * stretch), RS * (1 - 0.42 * stretch), RS * (1 - 0.42 * stretch)).multiplyScalar(1 - 0.985 * shrink);
       aimX(E.rocket.quaternion, rocketDir, UP);
-      E.rocket.rotateX(Math.sin(t * 1.4) * 0.15 * (1 - settle) + suck * suck * 9);
+      E.rocket.rotateX(Math.sin(t * 1.4) * 0.15 * (1 - settle));
+      if (spin) spinAroundEm(rocketDir, spin);
       E.flame.visible = E.core.visible = true;
       E.group.visible = suck < 0.995;
       rideEm(dt, t, cheerK, smooth(range(suck, 0.05, 0.3)));
@@ -639,15 +673,15 @@ function start(root) {
     if (cheerK < 1) E.em.position.y += Math.sin(cheerK * Math.PI) * 0.12 * E.em.scale.x;
   }
 
-  // the spiral into the screen: e 0..1 from where the rocket hovers to the middle of the screen
-  function spiral(from, e, out) {
-    const C = tmp3.copy(S.screenPos).addScaledVector(S.screenNormal, 0.002);
-    const rel = tmp4.copy(from).sub(C);
-    const dn = rel.dot(S.screenNormal);
-    const x0 = rel.dot(scrSide), y0 = rel.dot(scrUp);
-    const r = Math.hypot(x0, y0) * Math.pow(1 - e, 1.25), a = Math.atan2(y0, x0) + e * Math.PI * 2 * 2.2;
-    return out.copy(C).addScaledVector(S.screenNormal, dn * Math.pow(1 - e, 1.7))
-      .addScaledVector(scrSide, Math.cos(a) * r).addScaledVector(scrUp, Math.sin(a) * r);
+  // turn the whole rig (rocket, and Em with it) around an axis through the middle of Em's body
+  const pivot = new Vector3(), qSpin = new Quaternion();
+  function spinAroundEm(axis, angle) {
+    E.rocket.updateMatrixWorld(true);
+    seatM.multiplyMatrices(E.seat.matrixWorld, E.seatLocal);
+    pivot.copy(E.emCenter).applyMatrix4(seatM);
+    qSpin.setFromAxisAngle(axis, angle);
+    E.rocket.position.sub(pivot).applyQuaternion(qSpin).add(pivot);
+    E.rocket.quaternion.premultiply(qSpin);
   }
 
   // a swirl on the glass that opens as the rocket gets close and snaps shut after it goes through

@@ -76,16 +76,25 @@ app.use((req, res, next) => {
   }
   next();
 });
-// A waiting celebration (a mentor said yes, a first session done) shows once, on
-// the next full page the member opens. See views/partials/celebrate.ejs.
+// A waiting celebration (a mentor said yes, a mentee booked you...) shows once, on
+// the next full page the member opens. See views/partials/moment.ejs.
 app.use((req, res, next) => {
   res.locals.celebration = null;
   if (req.user && req.method === 'GET' && !req.path.endsWith('.json')) {
     res.locals.celebration = require('./db').one(
       'SELECT * FROM celebrations WHERE user_id = ? AND seen_at IS NULL ORDER BY id LIMIT 1', req.user.id) || null;
   }
+  // the footer calls this as it shows a stored celebration, so it's seen once and never needs closing
+  res.locals.seeCelebration = (id) => require('./db').run(
+    `UPDATE celebrations SET seen_at = datetime('now','localtime') WHERE id = ? AND user_id = ?`, id, req.user.id);
+  // a moment set by the last action (lib/moments.js); the footer takes it when it shows it
+  res.locals.takeMoment = () => {
+    if (req.method !== 'GET' || !req.session || !req.session.moment) return null;
+    const m = req.session.moment; delete req.session.moment; return m;
+  };
   next();
 });
+app.locals.MOMENTS = require('./lib/moments');
 app.locals.initials = (name) => String(name || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
 // Parse stored local timestamps ("YYYY-MM-DD" or "YYYY-MM-DD HH:MM[:SS]") as local time, not UTC.
 const parseLocal = (s) => new Date(s.length === 10 ? `${s}T00:00` : s.replace(' ', 'T'));

@@ -438,7 +438,7 @@ M = {
     'terracotta': mat('Terracotta', '#C8694A', rough=0.75),
     'cream': mat('Cream', '#F1E8D6', rough=0.85),
     'macAlu': mat('MacAluminium', '#8D929A', rough=0.34, metal=1.0),
-    'trackpad': mat('Trackpad', '#7E838B', rough=0.16, metal=0.9),
+    'trackpad': mat('Trackpad', '#8A8F97', rough=0.46, metal=0.55),   # satin glass like the real thing: much less mirror than the case
     'keyWell': mat('KeyWell', '#101114', rough=0.6),
     'grille': mat('Grille', '#3C3F45', rough=0.7, metal=0.6),
     'hinge': mat('Hinge', '#16171A', rough=0.4),

@@ -24,7 +24,8 @@ Then open http://localhost:3000. The first time it runs, the app creates the SQL
 | `npm run dev` | Run with auto-restart on file changes |
 | `npm run reset` | Delete the database and re-seed the demo data |
 | `npm test` | Run the end-to-end test suite (15 tests covering every feature) |
-| `npm run build:3d` | Rebuild the 3D bundles (`public/js/home3d.js`, `public/js/onboard3d.js`) after editing `src/` |
+| `npm run build:3d` | Rebuild the 3D intro bundle (`public/js/home3d.js`) after editing `src/` |
+| `npm run build:icon` | Rebuild the site icon (`public/img/favicon.svg`) from the 2D Em on the rocket |
 | `npm run build:dark` | Regenerate `public/css/dark.css` from the light stylesheet |
 | `npm run build:screen` | Retake the laptop-screen screenshots used in the intro (needs Playwright; see below) |
 
@@ -71,28 +72,34 @@ On the login page you can click any demo email to fill in the form.
 - **Skill endorsements**: someone you have completed a session with can vouch for a skill you list. Endorsements are a toggle, can only be given after a real session, can never be given to yourself, and can only name a skill the person actually lists. A composite primary key makes a duplicate impossible.
 
 ### Engagement features
-- **Onboarding cutscene** (`/onboarding`, `views/onboarding/cutscene.ejs`): after signing up, a student answers six short steps while a 3D Em flies a rocket on the left and reacts to each answer: grade, at least three fields (plus skill tags), what they want to study or research, what they want help with (careers, college applications, research, internships and more), video or chat and the times that suit them, then school, profile visibility and email settings. A last screen sums up the plan before Em launches. The answers are checked on the server (`lib/onboarding.js`), shown on the student's profile, editable at `/profile/edit`, and used by the recommendation algorithm. Without WebGL the same steps work with a flat 2D Em.
+- **Onboarding cutscene** (`/onboarding`, `views/onboarding/cutscene.ejs`): after signing up (where students pick their year in school, so onboarding doesn't ask again), a student answers five short steps while a 2D Em rides a rocket on the left and reacts to each answer with a loop-the-loop or a cheer: at least three fields (plus skill tags), what they want to study or research, what they want help with (careers, college applications, research, internships and more), video or chat and the times that suit them, then school, profile visibility and email settings. A last screen sums up the plan before Em launches. The answers are checked on the server (`lib/onboarding.js`), shown on the student's profile, editable at `/profile/edit`, and used by the recommendation algorithm. Without JavaScript the steps show as one form.
 - **Intro after sign-in** (`/intro`): when a student or mentor signs in, they ride the same scroll story as the home page, welcomed by name, with a "Skip intro" button since most have seen it before.
-- **Celebrations** (`views/partials/celebrate.ejs`, `public/js/celebrate.js`): a full-screen animated moment, drawn in 2D with confetti and Em cheering, only for big milestones: a mentor accepting your request, and your first completed session. Each one shows once (stored in the `celebrations` table), works from the keyboard, and stays still for users who prefer reduced motion.
+- **Celebrations** (`views/partials/moment.ejs`, `lib/moments.js`), drawn in 2D with a short jingle: Em jumps into the middle of the screen in front of a spinning burst, a big chunky word ("Sent!", "Booked!") pops above, lightning and confetti fly, and a green sheet slides up saying what happened. They go away on their own after about four seconds (a bar on the sheet counts down), so there is nothing to close; a click or Escape skips one.
+  - *Big moments* (a mentor accepting your request, your first completed session) last a little longer, play a bigger jingle, and the other person's avatar flies in for a high five.
+  - *Everyday moments*: They follow everything you do with a mentor: sending a request, accepting a mentee, booking, finishing a session, reviews, resume reviews, endorsements, and finishing onboarding. The other person gets one too when it involves them (a new request, a booking, a 4 or 5 star review, an endorsement, resume feedback).
+  - Each one shows once. Your own actions travel in the login session to the next page; ones about you are stored in the `celebrations` table and marked seen as they show. They stay still for users who prefer reduced motion, and work without JavaScript (CSS runs the timer).
+  - The jingles are original, played from a few notes with the Web Audio API (`public/js/party.js`), with no audio files. A speaker button turns sound off, and the choice is remembered.
 - **Saved mentors**: students can bookmark mentor cards to come back to later (`/saved`).
 - **Badges**: six milestone badges per role. They are calculated live from what each user has actually done, and a progress banner on the dashboard shows the next steps (`/badges`).
 - **Tabbed views**: the dashboard has a chip-tab row of fields, and the session page is a "player" layout with About, Chat, and Reviews tabs. Booking uses a checkout-style summary panel.
 
 ## Brand & design
-- **Logo**: two rounded figures forming an "M", joined by a handshake (`views/partials/logo.ejs`, favicon `public/img/logo-icon.svg`). The wordmark is set in Nunito 900, whose rounded letter ends match the icon.
-- **Palette**: cobalt `#1E4FD8` for links and primary buttons, lime `#C6F432` for calls to action, charcoal `#1E2026` text, and ice-blue tints (`#EEF4FF`, `#DCE8FF`). Text colors were checked for WCAG AA contrast with axe-core in both themes.
+- **Logo**: two rounded figures forming an "M", joined by a handshake (`views/partials/logo.ejs`). The browser-tab icon is Em on the rocket (`public/img/favicon.svg`), the same picture the laptop screen shows in the intro.. The wordmark is set in Nunito 900, whose rounded letter ends match the icon.
+- **Palette**: cobalt `#1E4FD8` for links and primary buttons, lime `#C6F432` for calls to action, charcoal `#1E2026` text, and ice-blue tints (`#EEF4FF`, `#DCE8FF`). Around that, each part of the app has its own accent (violet for mentors, teal for sessions, coral for requests, orange for the community, and so on), each field has its own colour on its cards and tiles, sidebar icons are colour-coded, and avatars use a ten-colour palette. Text colors were checked for WCAG AA contrast with axe-core in both themes.
 - **Doodle wallpaper**: the page background is a light pattern of small line doodles (books, rockets, chat bubbles, stars), a little like a chat app's wallpaper. It is original and drawn from code by `tools/build-doodles.js`, with a matching dark version.
 - **Layout references**: UI patterns were studied from public Mobbin captures of Skillshare and SchoolAI. All markup, copy, artwork, and branding in this project are original.
 
-- **Em, the mascot**: a small white robot-alien with a navy visor, glowing teal eyes, one blue and one teal sprout, and a teal scarf with an "M" badge. Em's colors are navy `#0C1838`, blue `#2C6CB0` and teal `#34C3A8`. The 3D Em appears only in the intro and the onboarding cutscene. Everywhere else Em is flat 2D cartoon art (`lib/em-svg.js`, `views/partials/em.ejs`) with poses for waving, pointing, thinking and cheering; it follows the pointer and blinks. Em sits in the bottom-right corner of every page and opens a chat with the AI guide. On the scroll story, if you have just arrived or stay on one part for a while, Em points down and says "SCROLL!" in a speech bubble.
+- **Em, the mascot**: a small white robot-alien with a navy visor, glowing teal eyes, one blue and one teal sprout, and a teal scarf with an "M" badge. Em's colors are navy `#0C1838`, blue `#2C6CB0` and teal `#34C3A8`. The 3D Em appears only in the home intro. Em's rocket is white with a blue nose, teal band and fins in both 2D and 3D. Everywhere else Em is flat 2D cartoon art (`lib/em-svg.js`, `views/partials/em.ejs`) with poses for waving, pointing, thinking and cheering; it follows the pointer and blinks. Em sits in the bottom-right corner of every page and opens a chat with the AI guide. On the scroll story, if you have just arrived or stay on one part for a while, Em points down and says "SCROLL!" in a speech bubble.
 - **Light and dark themes**: the sun/moon button in the header switches themes (saved in the browser, and it follows the system setting until you pick). `public/css/dark.css` is generated from the light stylesheet by `npm run build:dark` (`tools/build-dark-css.js`); hand-tuned fixes live at the bottom of that script.
 
 ### 3D intro: Em's rocket trip
 The home page opens in space. Em rides a rocket past the Earth, and scrolling moves the story through five parts: Welcome, Interests, Matching, Sessions and Meet Em.
-1. Em and the rocket dive through the clouds, and the camera lands in a student's room as the rocket flies past the window.
-2. The rocket swoops down to the desk. Em never gets off: rider and rocket shrink, spin and get pulled into the laptop screen together.
+1. Em and the rocket dive through the clouds, and the camera lands in a student's room as the rocket flies past the window. Only the first part's text shows in space; nothing shows over the cloud flash, and the next part appears once you're in the room.
+2. The rocket swoops down to the desk. Em never gets off: the rocket flies straight at the middle of the screen, stretching and shrinking as it speeds up, and rider and rocket spin around Em (not around the screen, so nothing passes through the desk or the laptop) as they're pulled in.
 3. On the screen, Em pops out of the middle and parks in the corner while a cursor uses the real site: it opens a match from the dashboard, reads the mentor's profile, sends a mentorship request, and chats with the mentor before their session.
-4. The last part introduces Em as the AI guide and offers a chat or a free account.
+4. The last part introduces Em as the AI guide.
+
+There are no buttons inside the story (a visitor still has to sign up). Right under it, a "That's the tour" band has the sign-up and log-in buttons; members get the dashboard instead. In dark mode the room is lit for night (dim daylight, night sky, the desk lamp doing the work), the cloud flash is night blue, and the story text turns light over a dark wash.
 
 The story text sits straight on the scene in an editorial style: a chapter index on the left, one large serif headline per part, and a progress line along the bottom. It changes as you scroll, and there is no Next button. Click Em, the Earth, the lamp or the laptop to interact. "Skip intro" jumps to the rest of the page.
 
@@ -100,7 +107,7 @@ The story text sits straight on the scene in an editorial style: a chapter index
 - **Models**: every model is original and built from code in Blender (`tools/blender/build_scene.py`, with Em and the rocket in `tools/blender/em_rig.py`). No downloaded models are used. The Earth textures come from `tools/earth_textures.py` (procedural noise, no satellite images).
 - **Laptop screen**: `tools/capture-screen.js` (`npm run build:screen`) starts a temporary copy of the site with a copy of the demo database, signs in as the demo student Maya, and screenshots each page the cursor visits into `public/img/screen/`, along with the positions of the buttons and fields it clicks (`src/home3d/screen-pages.json`). It needs Playwright, which is not a project dependency: install it on its own (`npm i -D playwright`) if you want to retake them. `src/home3d/screen.js` then plays these real pages back on the laptop with a moving cursor, typing and Em's tips. The Blender stills use two frames of that playback (`tools/blender/screen-still*.png`).
 - **Rebuild**: run `blender -b --factory-startup -P tools/blender/build_scene.py -- . --fonts=<folder with Figtree.ttf>` (Blender 4.2+). This writes `public/models/desk.glb` and `em.glb`, plus the Cycles renders in `public/img/3d/`: the space poster and three story stills. Add `--fast` for quick previews, and `--only=glb,hero,steps` to build only some outputs.
-- **Live scene**: `src/home3d/` uses three.js. `main.js` runs the camera path and Em's flight, `space.js` builds the stars, Earth, clouds and warp streaks, and `screen.js` draws the laptop's screen. GSAP ScrollTrigger and Lenis drive the scroll. `src/onboard/main.js` is the smaller scene for the onboarding cutscene. Run `npm run build:3d` after editing. The bundles in `public/js/` are committed, so the Render deploy needs no extra build step.
+- **Live scene**: `src/home3d/` uses three.js. `main.js` runs the camera path and Em's flight, `space.js` builds the stars, Earth, clouds and warp streaks, and `screen.js` draws the laptop's screen. GSAP ScrollTrigger and Lenis drive the scroll. Run `npm run build:3d` after editing. The bundle in `public/js/` is committed, so the Render deploy needs no extra build step.
 - **Fallbacks**: if WebGL is not available, the visitor prefers reduced motion, or JavaScript is off, the story becomes a plain page with the Blender renders as still images (and the 2D Em for the last part), and every link still works.
 - **Rest of the site**: field cards, banners and the dashboard use stock photos with rounded corners and a soft edge shade.
 
@@ -129,7 +136,7 @@ lib/session-store.js Stores login sessions in SQLite
 lib/services.js      Notifications/email, auto-moderation, recommendations, booking rules, celebrations
 lib/onboarding.js    Onboarding choices (grades, goals, meeting styles) and server-side checks
 lib/em-svg.js        The flat 2D Em, drawn as SVG in any pose
-src/                 3D scenes (home3d, onboard), bundled with esbuild into public/js/
+src/                 the 3D intro (home3d), bundled with esbuild into public/js/
 tools/               Blender scripts, screen capture, dark theme and doodle generators
 routes/              auth, main (dashboard/profiles), mentorship, sessions, community (forums), admin
 views/               EJS templates
@@ -156,8 +163,8 @@ The app uses semantic HTML landmarks and has a skip link. Every form field has a
 - Icons are Unicode emoji. All people, companies, and schools in the demo data are fictional.
 - 3D models and renders: original, made with Blender (GPL; artwork made with Blender belongs to its creator).
 - Room textures: White Stucco (Amal Kumar), Rough Linen and Hessian 230 (colormass, Rico Cilliers) from Poly Haven, CC0. Details in `tools/blender/textures/CREDITS.md`.
-- Laptop screen: screenshots of this site's own pages with fictional demo data. Doodle wallpaper and the 2D Em: original artwork drawn from code.
+- Laptop screen: screenshots of this site's own pages with fictional demo data. Doodle wallpaper, the 2D Em and the celebration jingles: original, made from code.
 - Field photos: openly licensed photos found through Openverse, resized and given rounded corners and a soft edge shade. Each photo's title, creator, license and source link is listed on the site's Guidelines page (Sources & credits) and in `lib/photo-credits.json`.
 - Motion patterns: transitions.dev recipes "3D tilt", "Card resize", "Error state shake" and "Dropdown menu morph" (licensed for use in projects), rewritten to fit this site.
 - three.js (MIT), GSAP + ScrollTrigger (GreenSock standard no-charge license), Lenis (MIT), compression (MIT); bundled with esbuild (MIT).
-- AI use: the Blender build scripts, the home page's 3D and scroll code, the onboarding cutscene, the celebration screens, the screen capture tool, the doodle wallpaper, the motion layer and the dark theme generator were drafted with help from Claude (Anthropic), then reviewed, tested and edited by the team.
+- AI use: the Blender build scripts, the home page's 3D and scroll code, the onboarding cutscene, the celebration screens and jingles, the screen capture tool, the doodle wallpaper, the motion layer and the dark theme generator were drafted with help from Claude (Anthropic), then reviewed, tested and edited by the team.

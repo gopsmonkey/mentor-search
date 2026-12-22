@@ -55,7 +55,7 @@ const FLIPS = new Set(TOKENS.match(/--[a-z0-9-]+(?=:)/g));
 
 // Already-dark parts of the home page (space intro, photo explorer, quote
 // card) are designed for both themes; leave them alone.
-const SKIP_SEL = /\.(h3d|ed\b|em-scroll|m-eyebrow(?!-dark)|m-stats|m-quote|fx|t-tilt-glare|cele|obx)/;
+const SKIP_SEL = /\.(h3d|ed\b|em-scroll|m-eyebrow(?!-dark)|m-stats|m-quote|fx|t-tilt-glare|obx|mo\b)/;
 
 /* ---------------- tiny CSS parser: rules, @media/@supports blocks ---------------- */
 function parse(css) {

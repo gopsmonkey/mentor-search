@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { one, all, run } = require('../db');
 const { requireLogin, requireRole } = require('../lib/security');
+const moments = require('../lib/moments');
 const svc = require('../lib/services');
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -88,6 +89,11 @@ router.post('/sessions/book/:mentorId', requireRole('mentee'), (req, res) => {
   svc.notify(mentor.id, `${req.user.name} booked a ${form.duration}-minute ${form.format} session: "${form.topic}".`, `/sessions/${id}`, 'New session booked');
   svc.notify(req.user.id, `Your session with ${mentor.name} is confirmed.`, `/sessions/${id}`, 'Session confirmed');
   req.session.flash = { type: 'success', text: 'Session booked! Both of you have been notified.' };
+  const nice = `${req.app.locals.fmtDateTime(when)} · ${form.duration}-minute ${form.format} session`;
+  moments.set(req, { word: 'Booked!', say: 'See you there!', title: `You're booked with ${moments.first(mentor.name)}`,
+    body: `${nice}. It's on your Sessions page, and you'll get a reminder.` });
+  svc.celebrate(mentor.id, 'booked', { title: `${moments.first(req.user.name)} booked a session`,
+    body: `${nice}: "${form.topic}"`, cta: 'Open the session', href: `/sessions/${id}` });
   res.redirect(`/sessions/${id}`);
 });
 
@@ -153,6 +159,11 @@ router.post('/sessions/:id/complete', requireLogin, (req, res) => {
     run(`UPDATE sessions SET status = 'completed' WHERE id = ?`, s.id);
     svc.sessionCompleted(s.id);
     req.session.flash = { type: 'success', text: 'Session marked complete. Leave a review below!' };
+    // a first session gets the big celebration instead (lib/services.js sessionCompleted)
+    if (!one(`SELECT 1 FROM celebrations WHERE user_id = ? AND kind = 'first-session' AND seen_at IS NULL`, req.user.id)) {
+      moments.set(req, { word: 'Done!', say: 'Great session!', title: 'Session complete',
+        body: 'Leave a quick review while it\'s fresh. It helps you both.' });
+    }
   }
   res.redirect(`/sessions/${req.params.id}#review`);
 });
@@ -179,6 +190,14 @@ router.post('/sessions/:id/review', requireLogin, (req, res) => {
   }
   svc.notify(revieweeId, `${req.user.name} left you a ${rating}-star review.`, `/users/${revieweeId}`, 'You received a new review');
   req.session.flash = { type: 'success', text: flags.length ? 'Thanks! Your review was submitted and will be checked by a moderator.' : 'Thanks for your review!' };
+  const other = one('SELECT name FROM users WHERE id = ?', revieweeId);
+  const of = moments.first(other && other.name);
+  moments.set(req, { word: 'Thanks!', say: 'You rock!', title: 'Review posted',
+    body: flags.length ? 'A moderator will take a quick look before it shows up.' : `Your words help ${of}, and the students who come after you.` });
+  if (rating >= 4 && !flags.length) {
+    svc.celebrate(revieweeId, 'review', { title: `${moments.first(req.user.name)} gave you ${rating} stars`,
+      body: `"${comment.length > 140 ? comment.slice(0, 137) + '...' : comment}"`, cta: 'See your reviews', href: `/users/${revieweeId}` });
+  }
   res.redirect(back);
 });
 
